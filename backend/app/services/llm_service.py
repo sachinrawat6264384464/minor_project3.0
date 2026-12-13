@@ -10,7 +10,9 @@ VALID_PROVIDERS = {"openai", "gemini", "groq", "ollama"}
 
 class LLMProviderError(RuntimeError):
     """Raised when an LLM provider fails, is unconfigured, or returns invalid JSON."""
-    pass
+    def __init__(self, message: str, retryable: bool = True):
+        super().__init__(message)
+        self.retryable = retryable
 
 class LLMService:
     def __init__(self):
@@ -226,11 +228,11 @@ class LLMService:
         """
         target_provider = (provider_override or self.provider).strip().lower()
         if target_provider not in VALID_PROVIDERS:
-            raise LLMProviderError(f"Unsupported LLM provider: {target_provider}")
+            raise LLMProviderError(f"Unsupported LLM provider: {target_provider}", retryable=False)
 
         if target_provider == "openai":
             if not self.openai_api_key:
-                raise LLMProviderError("OpenAI provider selected but OPENAI_API_KEY is not configured.")
+                raise LLMProviderError("OpenAI provider selected but OPENAI_API_KEY is not configured.", retryable=False)
             try:
                 from openai import AsyncOpenAI
                 client = AsyncOpenAI(api_key=self.openai_api_key, timeout=timeout_seconds)
@@ -248,11 +250,16 @@ class LLMService:
             except LLMProviderError:
                 raise
             except Exception as exc:
-                raise LLMProviderError(f"OpenAI structured generation failed: {type(exc).__name__}") from exc
+                err_name = type(exc).__name__
+                is_auth_err = err_name in ("AuthenticationError", "PermissionDeniedError")
+                raise LLMProviderError(
+                    f"OpenAI structured generation failed: {err_name}",
+                    retryable=not is_auth_err,
+                ) from exc
 
         if target_provider == "gemini":
             if not self.gemini_api_key:
-                raise LLMProviderError("Gemini provider selected but GEMINI_API_KEY is not configured.")
+                raise LLMProviderError("Gemini provider selected but GEMINI_API_KEY is not configured.", retryable=False)
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.gemini_model}:generateContent?key={self.gemini_api_key}"
             payload = {
                 "contents": [{"parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}],
@@ -266,9 +273,15 @@ class LLMService:
                 async with httpx.AsyncClient(timeout=timeout_seconds) as client:
                     resp = await client.post(url, json=payload)
                 if resp.status_code != 200:
-                    raise LLMProviderError(f"Gemini HTTP {resp.status_code}")
+                    raise LLMProviderError(
+                        f"Gemini HTTP {resp.status_code}",
+                        retryable=resp.status_code not in (400, 401, 403, 404),
+                    )
                 data = resp.json()
-                raw = data["candidates"][0]["content"]["parts"][0]["text"]
+                candidates = data.get("candidates") or []
+                if not candidates or "content" not in candidates[0]:
+                    raise LLMProviderError("Gemini returned empty candidates or safety block")
+                raw = candidates[0]["content"]["parts"][0]["text"]
                 return self._parse_json_payload(raw), "gemini", self.gemini_model
             except LLMProviderError:
                 raise
@@ -277,7 +290,7 @@ class LLMService:
 
         if target_provider == "groq":
             if not self.groq_api_key:
-                raise LLMProviderError("Groq provider selected but GROQ_API_KEY is not configured.")
+                raise LLMProviderError("Groq provider selected but GROQ_API_KEY is not configured.", retryable=False)
             url = "https://api.groq.com/openai/v1/chat/completions"
             headers = {
                 "Authorization": f"Bearer {self.groq_api_key}",
@@ -296,7 +309,10 @@ class LLMService:
                 async with httpx.AsyncClient(timeout=timeout_seconds) as client:
                     resp = await client.post(url, headers=headers, json=payload)
                 if resp.status_code != 200:
-                    raise LLMProviderError(f"Groq HTTP {resp.status_code}")
+                    raise LLMProviderError(
+                        f"Groq HTTP {resp.status_code}",
+                        retryable=resp.status_code not in (401, 403),
+                    )
                 data = resp.json()
                 raw = data["choices"][0]["message"]["content"]
                 return self._parse_json_payload(raw), "groq", self.groq_model
@@ -305,19 +321,24 @@ class LLMService:
             except Exception as exc:
                 raise LLMProviderError(f"Groq structured generation failed: {type(exc).__name__}") from exc
 
-        # Ollama local provider
+        # Ollama local provider (allow slightly longer local inference timeout & deterministic options)
         url = f"{self.ollama_base_url.rstrip('/')}/api/generate"
         payload = {
             "model": self.ollama_model,
             "prompt": f"{system_prompt}\n\n{user_prompt}",
             "format": "json",
             "stream": False,
+            "options": {"temperature": 0.0},
         }
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            ollama_timeout = max(timeout_seconds, 90.0)
+            async with httpx.AsyncClient(timeout=ollama_timeout) as client:
                 resp = await client.post(url, json=payload)
             if resp.status_code != 200:
-                raise LLMProviderError(f"Ollama HTTP {resp.status_code}")
+                raise LLMProviderError(
+                    f"Ollama HTTP {resp.status_code}",
+                    retryable=resp.status_code != 404,
+                )
             raw = resp.json().get("response", "")
             return self._parse_json_payload(raw), "ollama", self.ollama_model
         except LLMProviderError:

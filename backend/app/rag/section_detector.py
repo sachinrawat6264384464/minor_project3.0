@@ -73,7 +73,7 @@ SECTION_ALIAS_PATTERNS: List[Tuple[str, List[str]]] = [
         r"\bpreliminaries\b",
     ]),
     ("References", [
-        r"\breferences?\b",
+        r"(?<!-)\breferences?\b",
         r"\bbibliography\b",
         r"\bworks\s+cited\b",
     ]),
@@ -132,18 +132,37 @@ class SectionDetector:
 
         return float(size_weights.most_common(1)[0][0])
 
+    def _is_bibliography_entry(self, text: str) -> bool:
+        """Detect formatted bibliography lines (e.g. '48. Author, J., Title..., 2014.')."""
+        lower = text.lower()
+        if "et al." in lower or "arxiv:" in lower or "preprint" in lower:
+            return True
+        if text.count(",") >= 2 and re.search(r"\b[A-Z]\.\s*", text):
+            return True
+        if re.search(r",\s*(?:19|20)\d{2}\b", text) and len(text.split()) >= 5:
+            return True
+        return False
+
     def _is_heading_candidate(
         self,
         line_info: Dict[str, Any],
         body_font_size: float,
         page_height: float,
+        in_references: bool = False,
     ) -> Tuple[bool, str]:
         """
         Determine whether a layout line is a reliable academic section heading.
         Returns (is_heading, normalized_section).
         """
+        # Ignore vertical/rotated margin text (e.g., rotated arXiv watermarks)
+        if not line_info.get("is_horizontal", True):
+            return False, "Unknown"
+
         text = line_info["text"].strip()
         if not text or len(text) < 3 or len(text) > 95:
+            return False, "Unknown"
+
+        if text.lower().startswith("arxiv:"):
             return False, "Unknown"
 
         words = text.split()
@@ -154,7 +173,11 @@ class SectionDetector:
         if re.fullmatch(r"[\d\W]+", text):
             return False, "Unknown"
 
-        # Ignore likely running page headers/footers in top/bottom 5% unless bold+numbered
+        # Footnotes / captions strictly smaller than body text are not section headings
+        if line_info["font_size"] < (body_font_size - 0.5):
+            return False, "Unknown"
+
+        # Ignore likely running page headers/footers in top/bottom 4% unless bold+numbered
         y0 = line_info["bbox"][1]
         y1 = line_info["bbox"][3]
         is_edge = page_height > 0 and (y0 < page_height * 0.04 or y1 > page_height * 0.96)
@@ -163,6 +186,14 @@ class SectionDetector:
         is_larger_font = line_info["font_size"] >= (body_font_size + 0.7)
         is_bold = line_info["is_bold"]
         is_all_caps = text.isupper() and sum(c.isalpha() for c in text) >= 4
+        has_typography_signal = is_larger_font or is_bold or is_all_caps
+
+        if self._is_bibliography_entry(text) and not is_larger_font and not is_bold:
+            return False, "Unknown"
+
+        # Once inside References, numbered citation items at body size never re-open paper sections
+        if in_references and not is_larger_font and not is_bold:
+            return False, "Unknown"
 
         # Sentences ending with period are usually prose unless numbered heading prefix
         if text.endswith(".") and not has_numbering and len(words) > 4:
@@ -170,15 +201,22 @@ class SectionDetector:
 
         normalized = self.normalize_heading(text)
 
+        if in_references and normalized in ("Methodology", "Results", "Dataset", "Experimental Setup", "Introduction", "Abstract"):
+            return False, "Unknown"
+
         if is_edge and not (has_numbering and (is_larger_font or is_bold)):
             return False, "Unknown"
 
-        # Require structural/typographic prominence OR strong exact heading format
-        has_typography_signal = is_larger_font or is_bold or is_all_caps
+        # Require structural/typographic prominence OR strong standalone heading format
         if normalized != "Unknown":
-            # Exact standalone keyword heading (e.g., "Abstract", "Limitations", "1. Introduction")
-            exact_standalone = len(words) <= 5 and not text.endswith(".")
-            if has_typography_signal or has_numbering or exact_standalone:
+            exact_standalone = (
+                len(words) <= 4
+                and not text.endswith(".")
+                and text[0].isupper()
+                and line_info["font_size"] >= (body_font_size - 0.2)
+            )
+            numbered_heading_ok = has_numbering and (len(words) <= 7 or has_typography_signal)
+            if has_typography_signal or numbered_heading_ok or exact_standalone:
                 return True, normalized
 
         # Strong numbered/prominent heading that doesn't match taxonomy -> keep as "Unknown" heading
@@ -233,7 +271,15 @@ class SectionDetector:
                                 max_size = sp_size
                             flags = int(sp.get("flags") or 0)
                             font_name = str(sp.get("font") or "").lower()
-                            sp_bold = bool(flags & 16) or ("bold" in font_name) or ("black" in font_name) or ("heavy" in font_name)
+                            sp_bold = (
+                                bool(flags & 16)
+                                or ("bold" in font_name)
+                                or ("black" in font_name)
+                                or ("heavy" in font_name)
+                                or ("medi" in font_name)
+                                or ("demi" in font_name)
+                                or ("semi" in font_name)
+                            )
                             if sp_bold:
                                 bold_chars += sp_len
                             total_chars += sp_len
@@ -242,14 +288,18 @@ class SectionDetector:
                         if not full_line:
                             continue
 
+                        dir_vec = line.get("dir", (1.0, 0.0))
+                        is_horizontal = abs(float(dir_vec[0])) >= 0.8 if dir_vec else True
                         line_record = {
                             "text": full_line,
                             "font_size": max_size or 10.0,
                             "is_bold": (bold_chars / max(1, total_chars)) >= 0.5,
                             "bbox": line.get("bbox", (0.0, 0.0, 0.0, 0.0)),
+                            "is_horizontal": is_horizontal,
                         }
                         page_lines.append(line_record)
-                        all_lines_for_stats.append(line_record)
+                        if is_horizontal:
+                            all_lines_for_stats.append(line_record)
 
                 raw_pages_lines.append((page_idx + 1, page_height, page_lines))
 
@@ -288,6 +338,7 @@ class SectionDetector:
                         line_info=line_info,
                         body_font_size=body_font_size,
                         page_height=page_height,
+                        in_references=(current_normalized_section == "References"),
                     )
 
                     if is_heading:

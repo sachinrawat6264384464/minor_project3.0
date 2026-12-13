@@ -172,7 +172,9 @@ class PDFIngestionService:
                 from app.services.llm_service import llm_service
                 from app.services.extraction_service import extraction_service
                 if llm_service.has_configured_provider() and chunks_data:
-                    analysis = extraction_service.create_processing_record(db=db, paper=paper)
+                    analysis = extraction_service.create_processing_record(
+                        db=db, paper=paper, force_reextract=True
+                    )
                     if analysis.status == "PROCESSING":
                         await extraction_service.execute_extraction(
                             db=db,

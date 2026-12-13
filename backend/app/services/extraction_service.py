@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
@@ -56,20 +56,30 @@ Extract EXACTLY these 9 keys:
 8. "limitations": Explicitly stated limitations, constraints, failure modes, or threats to validity.
 9. "future_work": Suggested future research directions or open problems.
 
-Each key MUST follow this exact JSON object schema:
+Output MUST be ONE valid top-level JSON object containing those exact 9 top-level keys (do NOT return a single flat field object):
 {
-  "status": "found" | "not_found" | "uncertain",
-  "text": "Concise factual summary grounded ONLY in the passages (MUST be null if status is not_found)",
-  "items": ["Distinct extracted item 1", "Distinct extracted item 2"],
-  "evidence": [
-    {
-      "quote": "EXACT verbatim substring copied from the passage content below",
-      "page_number": 1,
-      "original_section": "Original heading shown or null",
-      "normalized_section": "Normalized section name",
-      "chunk_id": "EXACT chunk_id from the passage header"
-    }
-  ]
+  "objective": {
+    "status": "found" | "not_found" | "uncertain",
+    "text": "Concise factual summary grounded ONLY in the passages (MUST be null if status is not_found)",
+    "items": ["Distinct extracted item 1"],
+    "evidence": [
+      {
+        "quote": "EXACT verbatim substring copied from the passage content below",
+        "page_number": 1,
+        "original_section": "Original heading shown or null",
+        "normalized_section": "Normalized section name",
+        "chunk_id": "EXACT chunk_id from the passage header"
+      }
+    ]
+  },
+  "problem_statement": { "status": "not_found", "text": null, "items": [], "evidence": [] },
+  "methodology": { "status": "not_found", "text": null, "items": [], "evidence": [] },
+  "models_algorithms": { "status": "not_found", "text": null, "items": [], "evidence": [] },
+  "datasets": { "status": "not_found", "text": null, "items": [], "evidence": [] },
+  "evaluation_metrics": { "status": "not_found", "text": null, "items": [], "evidence": [] },
+  "results": { "status": "not_found", "text": null, "items": [], "evidence": [] },
+  "limitations": { "status": "not_found", "text": null, "items": [], "evidence": [] },
+  "future_work": { "status": "not_found", "text": null, "items": [], "evidence": [] }
 }
 
 CRITICAL RULES:
@@ -314,6 +324,11 @@ class ResearchExtractionService:
                     user_prompt=user_prompt,
                     provider_override=provider_override,
                 )
+                if not any(isinstance(raw_json.get(k), dict) for k in EXTRACTION_FIELD_NAMES):
+                    raise LLMProviderError(
+                        "Malformed structured JSON: missing expected 9-field top-level keys.",
+                        retryable=True,
+                    )
                 return raw_json, provider_used, model_used
             except LLMProviderError as exc:
                 last_error = exc
@@ -325,6 +340,8 @@ class ResearchExtractionService:
                     paper.id,
                     exc,
                 )
+                if not getattr(exc, "retryable", True):
+                    raise
                 if attempt < self.max_retries:
                     await asyncio.sleep(0.25 * (attempt + 1))
 
@@ -350,7 +367,19 @@ class ResearchExtractionService:
             .first()
         )
         if existing_processing:
-            raise ExtractionConflictError("Structured extraction is already in progress for this paper.")
+            # Recover stale orphaned PROCESSING runs (> 15 mins old) so papers never deadlock permanently
+            updated_ts = existing_processing.updated_at or existing_processing.created_at
+            if updated_ts is not None:
+                if updated_ts.tzinfo is None:
+                    updated_ts = updated_ts.replace(tzinfo=timezone.utc)
+                if datetime.now(timezone.utc) - updated_ts > timedelta(minutes=15):
+                    existing_processing.status = "FAILED"
+                    existing_processing.error_message = "Previous extraction timed out before completion."
+                    db.commit()
+                else:
+                    raise ExtractionConflictError("Structured extraction is already in progress for this paper.")
+            else:
+                raise ExtractionConflictError("Structured extraction is already in progress for this paper.")
 
         latest_version_row = (
             db.query(PaperAnalysis)
@@ -432,6 +461,9 @@ class ResearchExtractionService:
                 except LLMProviderError as exc:
                     had_batch_failures = True
                     last_batch_error = str(exc)
+                    if not getattr(exc, "retryable", True):
+                        # Fail fast on non-retryable auth/configuration errors instead of burning remaining batches
+                        raise
 
             if not batch_outputs:
                 raise LLMProviderError(last_batch_error or "All extraction batches failed.")

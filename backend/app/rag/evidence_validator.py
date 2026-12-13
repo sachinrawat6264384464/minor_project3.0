@@ -19,11 +19,16 @@ NUMBER_RE = re.compile(r"\b\d+(?:\.\d+)?%?\b")
 
 
 def normalize_text_for_matching(text: str) -> str:
-    """Normalize whitespace, unicode quotes/dashes, and casing for safe exact substring checks."""
+    """Normalize whitespace, ligatures, unicode quotes/dashes, and casing for safe substring checks."""
     if not text:
         return ""
     cleaned = (
-        text.replace("\u2018", "'")
+        text.replace("\ufb00", "ff")
+        .replace("\ufb01", "fi")
+        .replace("\ufb02", "fl")
+        .replace("\ufb03", "ffi")
+        .replace("\ufb04", "ffl")
+        .replace("\u2018", "'")
         .replace("\u2019", "'")
         .replace("\u201c", '"')
         .replace("\u201d", '"')
@@ -37,7 +42,9 @@ def normalize_text_for_matching(text: str) -> str:
 
 
 def _extract_numbers(text: str) -> Set[str]:
-    return {m.rstrip("%") for m in NUMBER_RE.findall(text or "")}
+    # Strip thousands separators (e.g., 1,000 -> 1000) before matching numeric tokens
+    normalized = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text or "")
+    return {m.rstrip("%") for m in NUMBER_RE.findall(normalized)}
 
 
 class EvidenceValidationReport:

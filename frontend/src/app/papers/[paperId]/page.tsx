@@ -97,19 +97,23 @@ export default function PaperAnalysisDetailPage() {
     loadData();
   }, [loadData]);
 
-  // Poll automatically only while extraction is actively PROCESSING
+  // Poll automatically while ingestion OR structured extraction is actively PROCESSING
   useEffect(() => {
-    if (analysis?.status !== "PROCESSING") return;
+    if (analysis?.status !== "PROCESSING" && paper?.ingestion_status !== "PROCESSING") return;
     const timer = setInterval(async () => {
       try {
-        const updated = await apiRequest<PaperAnalysisResponse>(`/papers/${paperId}/analysis`);
+        const [paperRes, updated] = await Promise.all([
+          apiRequest<Paper>(`/papers/${paperId}`),
+          apiRequest<PaperAnalysisResponse>(`/papers/${paperId}/analysis`),
+        ]);
+        setPaper(paperRes);
         setAnalysis(updated);
       } catch {
         // Silent retry during polling; user sees explicit error only if initial load fails
       }
     }, 2500);
     return () => clearInterval(timer);
-  }, [analysis?.status, paperId]);
+  }, [analysis?.status, paper?.ingestion_status, paperId]);
 
   const handleRunExtraction = async (forceReextract: boolean) => {
     if (!paperId || triggering) return;

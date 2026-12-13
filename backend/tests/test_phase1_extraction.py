@@ -546,7 +546,188 @@ def test_structured_extraction_api_retries_reextraction_and_auth(phase1_env, mon
             assert dup_resp.status_code == 409
         finally:
             db2.close()
+
+        # Verify stale PROCESSING record (> 15 minutes old) recovers cleanly instead of deadlocking forever
+        from datetime import datetime, timedelta, timezone
+        db3 = TestingSessionLocal()
+        try:
+            stale = (
+                db3.query(PaperAnalysis)
+                .filter(PaperAnalysis.paper_id == paper_id, PaperAnalysis.status == "PROCESSING")
+                .first()
+            )
+            stale.updated_at = datetime.now(timezone.utc) - timedelta(minutes=20)
+            db3.commit()
+        finally:
+            db3.close()
+
+        monkeypatch.setattr(llm_service, "generate_structured_json", mock_flaky_json)
+        recov_resp = client.post(
+            f"/api/v1/papers/{paper_id}/extract",
+            headers=headers_owner,
+            json={"force_reextract": True},
+        )
+        assert recov_resp.status_code == 200
     finally:
         import os
         if local_path and os.path.exists(local_path):
             os.remove(local_path)
+
+
+def test_section_detector_ignores_bibliography_and_sidebars():
+    pdf_bytes = _make_pdf_from_pages([
+        [
+            ("Abstract", 13),
+            ("We evaluate retrieval robustness on scientific texts.", 10),
+            ("References", 13),
+            ("48. Schmidhuber, J., A general method for incremental self-improvement, 2014.", 10),
+            ("83. Fallenstein, B., Problems of self-reference in adaptive systems, 2015.", 10),
+        ]
+    ])
+    parsed = section_detector.parse_pdf(pdf_bytes)
+    chunks = pdf_ingestion_service.chunk_paper_pages("p-ref", "proj1", parsed["pages"])
+    non_ref = [c for c in chunks if c["section_name"] != "References"]
+    assert all("Schmidhuber" not in c["content"] and "Fallenstein" not in c["content"] for c in non_ref)
+
+
+def test_evidence_validator_comma_numbers_and_non_retryable_fail_fast(monkeypatch):
+    chunks_by_id = {
+        "c-num": {
+            "id": "c-num",
+            "paper_id": "paper-C",
+            "page_number": 2,
+            "section_name": "Dataset",
+            "chunk_metadata": {"original_section": "Datasets", "normalized_section": "Dataset"},
+            "content": "Evaluated on 1,000 curated pairs achieving 91.5% F1.",
+        }
+    }
+    field_ok, _ = evidence_validator.validate_field(
+        "results",
+        {
+            "status": "found",
+            "text": "Achieved 91.5% F1 across 1000 pairs.",
+            "evidence": [{"quote": "1,000 curated pairs achieving 91.5% F1", "page_number": 2, "chunk_id": "c-num"}],
+        },
+        target_paper_id="paper-C",
+        chunks_by_id=chunks_by_id,
+    )
+    assert field_ok.status == "found"
+
+    # Ligature normalization (ﬁ -> fi)
+    chunks_lig = {
+        "c-lig": {
+            "id": "c-lig",
+            "paper_id": "paper-C",
+            "page_number": 1,
+            "section_name": "Abstract",
+            "chunk_metadata": {},
+            "content": "Several issues identi\ufb01ed in the literature lack ef\ufb01cient evaluation.",
+        }
+    }
+    field_lig, _ = evidence_validator.validate_field(
+        "problem_statement",
+        {
+            "status": "found",
+            "text": "Identified issues lack efficient evaluation.",
+            "evidence": [{"quote": "Several issues identified in the literature lack efficient evaluation.", "page_number": 1, "chunk_id": "c-lig"}],
+        },
+        target_paper_id="paper-C",
+        chunks_by_id=chunks_lig,
+    )
+    assert field_lig.status == "found"
+
+    # Reject wrong top-level JSON structure instead of silent 9x not_found
+    import asyncio
+    async def bad_shape_json(system_prompt, user_prompt, provider_override=None, timeout_seconds=35.0):
+        return {"status": "found", "text": "flat object", "evidence": []}, "ollama", "test"
+
+    monkeypatch.setattr(llm_service, "generate_structured_json", bad_shape_json)
+    paper_bad = Paper(id="p-shape", project_id="proj-x", title="Test Paper")
+    with pytest.raises(LLMProviderError) as shape_err:
+        asyncio.run(extraction_service._call_batch_with_retry(paper_bad, [{"id": "c-num", "page_number": 2, "section_name": "Dataset", "chunk_metadata": {}, "content": "text"}], 0, 1))
+    assert "9-field" in str(shape_err.value)
+
+    # Verify non-retryable LLMProviderError fails fast in 1 call (zero wasted retries)
+    calls = {"n": 0}
+
+    async def fail_auth(system_prompt, user_prompt, provider_override=None, timeout_seconds=35.0):
+        calls["n"] += 1
+        raise LLMProviderError("OpenAI structured generation failed: AuthenticationError", retryable=False)
+
+    monkeypatch.setattr(llm_service, "generate_structured_json", fail_auth)
+    paper = Paper(id="p-auth", project_id="proj-x", title="Test Paper")
+    batch = [{"id": "c-num", "page_number": 2, "section_name": "Dataset", "chunk_metadata": {}, "content": "text"}]
+    with pytest.raises(LLMProviderError) as exc_info:
+        asyncio.run(extraction_service._call_batch_with_retry(paper, batch, 0, 3))
+    assert exc_info.value.retryable is False
+    assert calls["n"] == 1
+
+
+def test_all_four_provider_structured_json_contracts(monkeypatch):
+    import asyncio
+    import httpx
+
+    orig_keys = (
+        llm_service.openai_api_key,
+        llm_service.gemini_api_key,
+        llm_service.groq_api_key,
+        llm_service.ollama_base_url,
+    )
+
+    class _FakeResp:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            if "generativelanguage.googleapis.com" in url:
+                assert json["generationConfig"]["responseMimeType"] == "application/json"
+                return _FakeResp(200, {"candidates": [{"content": {"parts": [{"text": '{"objective":{"status":"not_found"}}'}]}}]})
+            if "api.groq.com" in url:
+                assert json["response_format"] == {"type": "json_object"}
+                return _FakeResp(200, {"choices": [{"message": {"content": '{"objective":{"status":"not_found"}}'}}]})
+            if "/api/generate" in url:
+                assert json["format"] == "json"
+                return _FakeResp(200, {"response": '{"objective":{"status":"not_found"}}'})
+            return _FakeResp(500, {})
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    try:
+        llm_service.gemini_api_key = "fake-gem"
+        llm_service.groq_api_key = "fake-groq"
+        llm_service.ollama_base_url = "http://localhost:11434"
+
+        g_res, g_prov, _ = asyncio.run(llm_service.generate_structured_json("JSON sys", "usr", provider_override="gemini"))
+        assert g_prov == "gemini" and g_res["objective"]["status"] == "not_found"
+
+        q_res, q_prov, _ = asyncio.run(llm_service.generate_structured_json("JSON sys", "usr", provider_override="groq"))
+        assert q_prov == "groq" and q_res["objective"]["status"] == "not_found"
+
+        o_res, o_prov, _ = asyncio.run(llm_service.generate_structured_json("JSON sys", "usr", provider_override="ollama"))
+        assert o_prov == "ollama" and o_res["objective"]["status"] == "not_found"
+
+        # Missing key returns non-retryable LLMProviderError
+        llm_service.gemini_api_key = None
+        with pytest.raises(LLMProviderError) as err:
+            asyncio.run(llm_service.generate_structured_json("sys", "usr", provider_override="gemini"))
+        assert err.value.retryable is False
+    finally:
+        (
+            llm_service.openai_api_key,
+            llm_service.gemini_api_key,
+            llm_service.groq_api_key,
+            llm_service.ollama_base_url,
+        ) = orig_keys

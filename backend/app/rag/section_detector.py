@@ -1,0 +1,345 @@
+import re
+from collections import Counter
+from typing import List, Dict, Any, Tuple, Optional
+import fitz  # PyMuPDF
+
+# Canonical section names ordered by specificity for deterministic heading matching
+SECTION_ALIAS_PATTERNS: List[Tuple[str, List[str]]] = [
+    ("Conclusion & Future Work", [
+        r"\bconclusions?\s*(?:&|and|/)\s*future\s+(?:work|directions?|research|scope)\b",
+    ]),
+    ("Future Work", [
+        r"\bfuture\s+(?:work|directions?|research|scope|perspectives?)\b",
+        r"\bopen\s+(?:challenges|questions|problems|issues)\b",
+    ]),
+    ("Limitations", [
+        r"\blimitations?\b",
+        r"\bthreats\s+to\s+validity\b",
+        r"\blimitations?\s+(?:and|&)\s+future\b",
+    ]),
+    ("Problem Statement", [
+        r"\bproblem\s+(?:statement|formulation|definition)\b",
+        r"\bresearch\s+(?:problem|questions?|objectives?)\b",
+    ]),
+    ("Related Work", [
+        r"\brelated\s+(?:work|studies|literature|research)\b",
+        r"\bliterature\s+(?:review|survey)\b",
+        r"\bprior\s+(?:work|art)\b",
+    ]),
+    ("Experimental Setup", [
+        r"\bexperimental\s+(?:setup|settings?|design|configuration|details|environment)\b",
+        r"\bimplementation\s+(?:details|setup)\b",
+        r"\btraining\s+(?:details|setup|procedure)\b",
+    ]),
+    ("Dataset", [
+        r"\bdatasets?\b",
+        r"\bdata\s+(?:collection|description|preparation|preprocessing|sources?)\b",
+        r"\bbenchmark\s+(?:datasets?|corpora|corpus)\b",
+    ]),
+    ("Methodology", [
+        r"\bmaterials?\s*(?:&|and)\s*methods?\b",
+        r"\bproposed\s+(?:method(?:ology)?|approach|framework|model|architecture|system)\b",
+        r"\bresearch\s+(?:design|methodology|methods?)\b",
+        r"\bmethodolog(?:y|ies)\b",
+        r"\bmethods?\b",
+        r"\bsystem\s+(?:architecture|overview|design)\b",
+    ]),
+    ("Results", [
+        r"\bexperimental\s+(?:results?|evaluation|findings)\b",
+        r"\bempirical\s+(?:results?|evaluation)\b",
+        r"\bresults?\s*(?:&|and)\s*discussion\b",
+        r"\bresults?\b",
+        r"\bevaluation\b",
+        r"\bexperiments?\b",
+        r"\bfindings\b",
+    ]),
+    ("Discussion", [
+        r"\bdiscussion\b",
+        r"\binterpretations?\b",
+    ]),
+    ("Conclusion", [
+        r"\bconclusions?\b",
+        r"\bconcluding\s+remarks\b",
+        r"\bsummary\b",
+    ]),
+    ("Abstract", [
+        r"\babstract\b",
+    ]),
+    ("Introduction", [
+        r"\bintroduction\b",
+    ]),
+    ("Background", [
+        r"\bbackground\b",
+        r"\bpreliminaries\b",
+    ]),
+    ("References", [
+        r"\breferences?\b",
+        r"\bbibliography\b",
+        r"\bworks\s+cited\b",
+    ]),
+]
+
+# Matches numbered / Roman / lettered section prefixes:
+# e.g., "1. INTRODUCTION", "2.1 Proposed Method", "III. EXPERIMENTAL RESULTS", "A. Setup"
+NUMBERED_HEADING_RE = re.compile(
+    r"^\s*(?:section\s+)?(?:(\d+(?:\.\d+)*)|([IVXLCDM]{1,6})|([A-Z]))(?:\.|\)|:|\s-\s|\s+)\s*([A-Za-z].+)$"
+)
+
+
+class SectionDetector:
+    """
+    Deterministic document-structure section detector using PyMuPDF page.get_text("dict")
+    (font sizes, bold flags, span geometry, block layout, and numbering patterns).
+    """
+
+    def normalize_heading(self, heading_text: str) -> str:
+        """
+        Strip numbering prefixes and map heading aliases into canonical section names.
+        Returns "Unknown" if classification is ambiguous (never forces weak guesses).
+        """
+        cleaned = re.sub(r"\s+", " ", (heading_text or "").strip())
+        if not cleaned:
+            return "Unknown"
+
+        # Strip section prefix if present for alias matching
+        match = NUMBERED_HEADING_RE.match(cleaned)
+        core = match.group(4).strip() if match else cleaned
+        core_lower = re.sub(r"[:\.\-\s]+$", "", core.lower())
+
+        for canonical, patterns in SECTION_ALIAS_PATTERNS:
+            for pat in patterns:
+                if re.search(pat, core_lower):
+                    return canonical
+
+        return "Unknown"
+
+    def _estimate_body_font_size(self, all_lines: List[Dict[str, Any]]) -> float:
+        """Estimate typical body text font size weighted by character count."""
+        size_weights: Counter = Counter()
+        for line in all_lines:
+            text_len = len(line["text"])
+            if text_len >= 25:  # Body lines are typically longer prose spans
+                rounded = round(line["font_size"] * 2.0) / 2.0
+                size_weights[rounded] += text_len
+
+        if not size_weights:
+            for line in all_lines:
+                rounded = round(line["font_size"] * 2.0) / 2.0
+                size_weights[rounded] += max(1, len(line["text"]))
+
+        if not size_weights:
+            return 10.0
+
+        return float(size_weights.most_common(1)[0][0])
+
+    def _is_heading_candidate(
+        self,
+        line_info: Dict[str, Any],
+        body_font_size: float,
+        page_height: float,
+    ) -> Tuple[bool, str]:
+        """
+        Determine whether a layout line is a reliable academic section heading.
+        Returns (is_heading, normalized_section).
+        """
+        text = line_info["text"].strip()
+        if not text or len(text) < 3 or len(text) > 95:
+            return False, "Unknown"
+
+        words = text.split()
+        if len(words) > 12:
+            return False, "Unknown"
+
+        # Ignore page numbers and standalone numeric strings
+        if re.fullmatch(r"[\d\W]+", text):
+            return False, "Unknown"
+
+        # Ignore likely running page headers/footers in top/bottom 5% unless bold+numbered
+        y0 = line_info["bbox"][1]
+        y1 = line_info["bbox"][3]
+        is_edge = page_height > 0 and (y0 < page_height * 0.04 or y1 > page_height * 0.96)
+
+        has_numbering = bool(NUMBERED_HEADING_RE.match(text))
+        is_larger_font = line_info["font_size"] >= (body_font_size + 0.7)
+        is_bold = line_info["is_bold"]
+        is_all_caps = text.isupper() and sum(c.isalpha() for c in text) >= 4
+
+        # Sentences ending with period are usually prose unless numbered heading prefix
+        if text.endswith(".") and not has_numbering and len(words) > 4:
+            return False, "Unknown"
+
+        normalized = self.normalize_heading(text)
+
+        if is_edge and not (has_numbering and (is_larger_font or is_bold)):
+            return False, "Unknown"
+
+        # Require structural/typographic prominence OR strong exact heading format
+        has_typography_signal = is_larger_font or is_bold or is_all_caps
+        if normalized != "Unknown":
+            # Exact standalone keyword heading (e.g., "Abstract", "Limitations", "1. Introduction")
+            exact_standalone = len(words) <= 5 and not text.endswith(".")
+            if has_typography_signal or has_numbering or exact_standalone:
+                return True, normalized
+
+        # Strong numbered/prominent heading that doesn't match taxonomy -> keep as "Unknown" heading
+        if (has_numbering and (is_larger_font or is_bold or is_all_caps)) or (
+            line_info["font_size"] >= body_font_size + 1.5 and len(words) <= 7
+        ):
+            # Preserve the heading event as "Unknown" rather than forcing a weak guess
+            return True, "Unknown"
+
+        return False, "Unknown"
+
+    def parse_pdf(self, pdf_bytes: bytes) -> Dict[str, Any]:
+        """
+        Parse PDF bytes using PyMuPDF dict extraction.
+        Returns:
+          - pages: list of {page_number, text, segments: [{text, original_section, normalized_section}]}
+          - sections_map: dict of normalized_section -> combined text
+          - detected_headings: list of {page_number, original_heading, normalized_section}
+        """
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        try:
+            raw_pages_lines: List[Tuple[int, float, List[Dict[str, Any]]]] = []
+            all_lines_for_stats: List[Dict[str, Any]] = []
+
+            for page_idx in range(len(doc)):
+                page = doc[page_idx]
+                page_dict = page.get_text("dict")
+                page_height = float(page_dict.get("height") or page.rect.height or 792.0)
+                page_lines: List[Dict[str, Any]] = []
+
+                for block in page_dict.get("blocks", []):
+                    if block.get("type", 0) != 0:
+                        continue  # Skip non-text image blocks safely
+                    for line in block.get("lines", []):
+                        spans = line.get("spans", [])
+                        if not spans:
+                            continue
+
+                        line_parts: List[str] = []
+                        max_size = 0.0
+                        bold_chars = 0
+                        total_chars = 0
+
+                        for sp in spans:
+                            sp_text = sp.get("text", "")
+                            if not sp_text:
+                                continue
+                            line_parts.append(sp_text)
+                            sp_len = len(sp_text.strip())
+                            sp_size = float(sp.get("size") or 10.0)
+                            if sp_len > 0 and sp_size > max_size:
+                                max_size = sp_size
+                            flags = int(sp.get("flags") or 0)
+                            font_name = str(sp.get("font") or "").lower()
+                            sp_bold = bool(flags & 16) or ("bold" in font_name) or ("black" in font_name) or ("heavy" in font_name)
+                            if sp_bold:
+                                bold_chars += sp_len
+                            total_chars += sp_len
+
+                        full_line = re.sub(r"\s+", " ", "".join(line_parts)).strip()
+                        if not full_line:
+                            continue
+
+                        line_record = {
+                            "text": full_line,
+                            "font_size": max_size or 10.0,
+                            "is_bold": (bold_chars / max(1, total_chars)) >= 0.5,
+                            "bbox": line.get("bbox", (0.0, 0.0, 0.0, 0.0)),
+                        }
+                        page_lines.append(line_record)
+                        all_lines_for_stats.append(line_record)
+
+                raw_pages_lines.append((page_idx + 1, page_height, page_lines))
+
+            body_font_size = self._estimate_body_font_size(all_lines_for_stats)
+
+            # Second pass: state-machine tracking sections across pages
+            current_original_heading: Optional[str] = None
+            current_normalized_section: str = "Unknown"
+
+            pages_data: List[Dict[str, Any]] = []
+            sections_map: Dict[str, List[str]] = {}
+            section_page_bounds: Dict[str, Dict[str, Any]] = {}
+            detected_headings: List[Dict[str, Any]] = []
+
+            for page_num, page_height, page_lines in raw_pages_lines:
+                page_text_lines: List[str] = []
+                page_segments: List[Dict[str, Any]] = []
+                active_seg_lines: List[str] = []
+                seg_orig = current_original_heading
+                seg_norm = current_normalized_section
+
+                def flush_segment():
+                    if active_seg_lines:
+                        page_segments.append({
+                            "text": "\n".join(active_seg_lines),
+                            "original_section": seg_orig,
+                            "normalized_section": seg_norm,
+                        })
+                        active_seg_lines.clear()
+
+                for line_info in page_lines:
+                    txt = line_info["text"]
+                    page_text_lines.append(txt)
+
+                    is_heading, norm_sec = self._is_heading_candidate(
+                        line_info=line_info,
+                        body_font_size=body_font_size,
+                        page_height=page_height,
+                    )
+
+                    if is_heading:
+                        # Handle repeated identical running headings gracefully without splitting needlessly
+                        is_repeat = (
+                            current_original_heading is not None
+                            and txt.lower() == current_original_heading.lower()
+                            and current_normalized_section == norm_sec
+                        )
+                        if not is_repeat:
+                            flush_segment()
+                            current_original_heading = txt
+                            current_normalized_section = norm_sec
+                            seg_orig = current_original_heading
+                            seg_norm = current_normalized_section
+                            detected_headings.append({
+                                "page_number": page_num,
+                                "original_heading": txt,
+                                "normalized_section": norm_sec,
+                            })
+
+                    active_seg_lines.append(txt)
+
+                    sec_key = current_normalized_section or "Unknown"
+                    if sec_key not in sections_map:
+                        sections_map[sec_key] = []
+                        section_page_bounds[sec_key] = {
+                            "start_page": page_num,
+                            "end_page": page_num,
+                            "original_heading": current_original_heading,
+                        }
+                    else:
+                        section_page_bounds[sec_key]["end_page"] = page_num
+                    sections_map[sec_key].append(txt)
+
+                flush_segment()
+                pages_data.append({
+                    "page_number": page_num,
+                    "text": "\n".join(page_text_lines).strip(),
+                    "segments": page_segments,
+                })
+
+            merged_sections = {k: "\n".join(v) for k, v in sections_map.items() if v}
+            return {
+                "pages": pages_data,
+                "sections_map": merged_sections,
+                "section_bounds": section_page_bounds,
+                "detected_headings": detected_headings,
+                "body_font_size": body_font_size,
+            }
+        finally:
+            doc.close()
+
+
+section_detector = SectionDetector()

@@ -253,6 +253,12 @@ export default function WorkspacePage() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <Link
+                      href={`/papers/${p.id}`}
+                      className="px-3.5 py-2 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 transition flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <FileText className="w-3.5 h-3.5" /> Inspect Analysis
+                    </Link>
                     {p.source_url && (
                       <a
                         href={p.source_url}

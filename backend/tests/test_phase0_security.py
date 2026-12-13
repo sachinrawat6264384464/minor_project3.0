@@ -195,6 +195,10 @@ def test_tenant_isolation_and_idor_prevention(isolated_env):
     assert gap_a_resp.status_code == 200
     gap_a_id = gap_a_resp.json()["id"]
 
+    gap_status = client.get(f"/api/v1/research-gaps/{gap_a_id}", headers=headers_a)
+    assert gap_status.status_code == 200
+    assert gap_status.json()["status"] == "COMPLETED"
+
     chat_a_resp = client.post(
         "/api/v1/chat",
         headers=headers_a,
@@ -304,6 +308,38 @@ def test_background_pdf_upload_and_hybrid_rag_chat(isolated_env):
         files={"file": ("sample.pdf", pdf_bytes, "application/pdf")},
     )
     assert unauth_up.status_code == 401
+
+    # Non-PDF extension must fail with 400
+    bad_ext = client.post(
+        "/api/v1/papers/upload",
+        headers=headers,
+        data={"project_id": proj_id},
+        files={"file": ("notes.txt", pdf_bytes, "text/plain")},
+    )
+    assert bad_ext.status_code == 400
+
+    # Spoofed .pdf without %PDF signature must fail with 400
+    bad_sig = client.post(
+        "/api/v1/papers/upload",
+        headers=headers,
+        data={"project_id": proj_id},
+        files={"file": ("spoofed.pdf", b"NOT_A_PDF_HEADER", "application/pdf")},
+    )
+    assert bad_sig.status_code == 400
+
+    # Oversized upload exceeding MAX_UPLOAD_SIZE_MB must fail with 413
+    orig_max_mb = settings.MAX_UPLOAD_SIZE_MB
+    try:
+        settings.MAX_UPLOAD_SIZE_MB = 0
+        oversized = client.post(
+            "/api/v1/papers/upload",
+            headers=headers,
+            data={"project_id": proj_id},
+            files={"file": ("big.pdf", pdf_bytes, "application/pdf")},
+        )
+        assert oversized.status_code == 413
+    finally:
+        settings.MAX_UPLOAD_SIZE_MB = orig_max_mb
 
     # Authenticated upload (BackgroundTasks completes with independent DB session)
     up_resp = client.post(

@@ -7,9 +7,17 @@ from app.db.session import get_db
 from app.models.user import User
 from app.models.project import Project
 from app.models.paper import Paper
+from app.models.chunk import DocumentChunk
 from app.schemas.paper import PaperSearchQuery, PaperCreate, PaperResponse, BatchIngestRequest
+from app.schemas.extraction import (
+    ExtractionTriggerRequest,
+    ExtractionTriggerResponse,
+    PaperAnalysisResponse,
+)
 from app.services.paper_discovery import discovery_service
 from app.services.pdf_ingestion import pdf_ingestion_service
+from app.services.extraction_service import extraction_service, ExtractionConflictError
+from app.services.llm_service import llm_service, VALID_PROVIDERS
 from app.api.routes.auth import get_current_user, verify_project_ownership
 from app.core.config import settings
 
@@ -186,6 +194,100 @@ def get_project_papers(
 ):
     verify_project_ownership(db, project_id, current_user)
     return db.query(Paper).filter(Paper.project_id == project_id).all()
+
+@router.get("/{paper_id}", response_model=PaperResponse)
+def get_paper_details(
+    paper_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    paper = db.query(Paper).filter(Paper.id == paper_id).first()
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    verify_project_ownership(db, paper.project_id, current_user)
+    return paper
+
+@router.post("/{paper_id}/extract", response_model=ExtractionTriggerResponse)
+async def trigger_paper_extraction(
+    paper_id: str,
+    req: Optional[ExtractionTriggerRequest] = None,
+    background_tasks: BackgroundTasks = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    paper = db.query(Paper).filter(Paper.id == paper_id).first()
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    verify_project_ownership(db, paper.project_id, current_user)
+
+    if paper.ingestion_status == "PROCESSING":
+        raise HTTPException(status_code=409, detail="Paper is still being ingested. Wait until indexing finishes.")
+
+    chunk_count = db.query(DocumentChunk).filter(
+        DocumentChunk.paper_id == paper.id,
+        DocumentChunk.project_id == paper.project_id
+    ).count()
+    if chunk_count == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Paper has no indexed text chunks available for structured extraction."
+        )
+
+    req_obj = req or ExtractionTriggerRequest()
+    effective_provider = (req_obj.provider or llm_service.get_user_provider(current_user.id)).strip().lower()
+    if effective_provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail=f"Invalid provider. Choose from {sorted(VALID_PROVIDERS)}")
+
+    try:
+        analysis = extraction_service.create_processing_record(
+            db=db,
+            paper=paper,
+            force_reextract=req_obj.force_reextract,
+            provider_override=effective_provider,
+        )
+    except ExtractionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+    if analysis.status == "PROCESSING":
+        if background_tasks:
+            background_tasks.add_task(
+                extraction_service.run_extraction_background,
+                analysis_id=analysis.id,
+                paper_id=paper.id,
+                provider_override=effective_provider,
+            )
+            msg = "Structured research extraction started in background."
+        else:
+            await extraction_service.execute_extraction(
+                db=db,
+                analysis_id=analysis.id,
+                paper_id=paper.id,
+                provider_override=effective_provider,
+            )
+            db.refresh(analysis)
+            msg = f"Structured research extraction finished with status {analysis.status}."
+    else:
+        msg = "Existing completed analysis returned (pass force_reextract=true to re-run)."
+
+    return ExtractionTriggerResponse(
+        analysis_id=analysis.id,
+        paper_id=paper.id,
+        status=analysis.status,
+        extraction_version=analysis.extraction_version,
+        message=msg,
+    )
+
+@router.get("/{paper_id}/analysis", response_model=PaperAnalysisResponse)
+def get_paper_analysis(
+    paper_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    paper = db.query(Paper).filter(Paper.id == paper_id).first()
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    verify_project_ownership(db, paper.project_id, current_user)
+    return extraction_service.get_latest_analysis_response(db, paper)
 
 @router.get("/{paper_id}/bibtex")
 def get_paper_bibtex(

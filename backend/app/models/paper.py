@@ -1,4 +1,5 @@
 from sqlalchemy import Column, String, Text, Integer, Boolean, ForeignKey, DateTime, JSON
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
 import uuid
@@ -24,7 +25,7 @@ class Paper(Base):
     error_message = Column(Text, nullable=True)
     file_hash = Column(String, index=True, nullable=True)
     
-    # Extracted metadata fields (Methodology, Dataset, Results, Limitations, Future Work)
+    # Summary metadata fields synchronized from structured extraction when available
     extracted_findings = Column(JSON, nullable=True)
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
@@ -32,15 +33,42 @@ class Paper(Base):
     project = relationship("Project", back_populates="papers")
     sections = relationship("PaperSection", back_populates="paper", cascade="all, delete-orphan")
     chunks = relationship("DocumentChunk", back_populates="paper", cascade="all, delete-orphan")
+    analyses = relationship("PaperAnalysis", back_populates="paper", cascade="all, delete-orphan")
 
 class PaperSection(Base):
     __tablename__ = "paper_sections"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     paper_id = Column(String, ForeignKey("papers.id"), nullable=False)
-    section_name = Column(String, nullable=False)  # Abstract, Intro, Methodology, Results, Discussion, Limitations, Future Work
+    section_name = Column(String, nullable=False)
     start_page = Column(Integer, default=1)
     end_page = Column(Integer, default=1)
     content = Column(Text, nullable=False)
 
     paper = relationship("Paper", back_populates="sections")
+
+class PaperAnalysis(Base):
+    __tablename__ = "paper_analyses"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    paper_id = Column(String, ForeignKey("papers.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(String, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    status = Column(String, nullable=False, default="NOT_STARTED", index=True)  # NOT_STARTED, PROCESSING, COMPLETED, PARTIAL, FAILED
+    extraction_version = Column(String, nullable=False, default="1.0")
+    version_number = Column(Integer, nullable=False, default=1)
+    is_active = Column(Boolean, nullable=False, default=False, index=True)
+
+    provider_used = Column(String, nullable=True)
+    model_used = Column(String, nullable=True)
+    extraction_data = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    paper = relationship("Paper", back_populates="analyses")

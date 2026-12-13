@@ -101,3 +101,63 @@ export interface PaperComparisonResult {
   limitations: string;
   future_work: string;
 }
+
+export type FieldExtractionStatus = 'found' | 'not_found' | 'uncertain';
+export type AnalysisRunStatus = 'NOT_STARTED' | 'PROCESSING' | 'COMPLETED' | 'PARTIAL' | 'FAILED';
+
+export interface ExtractionEvidence {
+  quote: string;
+  page_number: number;
+  original_section?: string | null;
+  normalized_section?: string | null;
+  chunk_id: string;
+}
+
+export interface ExtractedField {
+  status: FieldExtractionStatus;
+  text?: string | null;
+  items: string[];
+  evidence: ExtractionEvidence[];
+  confidence?: number | null;
+}
+
+export interface PaperExtractionData {
+  paper_id: string;
+  extraction_version: string;
+  extraction_status: AnalysisRunStatus;
+  provider_used?: string | null;
+  model_used?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  objective: ExtractedField;
+  problem_statement: ExtractedField;
+  methodology: ExtractedField;
+  models_algorithms: ExtractedField;
+  datasets: ExtractedField;
+  evaluation_metrics: ExtractedField;
+  results: ExtractedField;
+  limitations: ExtractedField;
+  future_work: ExtractedField;
+}
+
+export interface PaperAnalysisResponse {
+  id?: string | null;
+  paper_id: string;
+  project_id: string;
+  status: AnalysisRunStatus;
+  extraction_version: string;
+  provider_used?: string | null;
+  model_used?: string | null;
+  extraction_data?: PaperExtractionData | null;
+  error_message?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ExtractionTriggerResponse {
+  analysis_id: string;
+  paper_id: string;
+  status: AnalysisRunStatus;
+  extraction_version: string;
+  message: string;
+}

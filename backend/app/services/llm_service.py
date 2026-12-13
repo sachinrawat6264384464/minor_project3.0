@@ -1,10 +1,16 @@
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 import json
+import re
 import threading
 import httpx
 from app.core.config import settings
 
 VALID_PROVIDERS = {"openai", "gemini", "groq", "ollama"}
+
+
+class LLMProviderError(RuntimeError):
+    """Raised when an LLM provider fails, is unconfigured, or returns invalid JSON."""
+    pass
 
 class LLMService:
     def __init__(self):
@@ -166,6 +172,158 @@ class LLMService:
         )
 
         return {"answer": "\n".join(synthesis_lines), "provider": "deterministic-offline"}
+
+    def has_configured_provider(self, provider_override: Optional[str] = None) -> bool:
+        target = provider_override or self._default_provider
+        if target == "openai":
+            return bool(self.openai_api_key)
+        if target == "gemini":
+            return bool(self.gemini_api_key)
+        if target == "groq":
+            return bool(self.groq_api_key)
+        if target == "ollama":
+            return bool(self.ollama_base_url)
+        return False
+
+    def get_model_name(self, provider_name: Optional[str] = None) -> str:
+        target = provider_name or self._default_provider
+        if target == "gemini":
+            return self.gemini_model
+        if target == "groq":
+            return self.groq_model
+        if target == "ollama":
+            return self.ollama_model
+        return self.openai_model
+
+    @staticmethod
+    def _parse_json_payload(raw_text: str) -> Dict[str, Any]:
+        if not raw_text or not raw_text.strip():
+            raise LLMProviderError("Provider returned an empty response.")
+        cleaned = raw_text.strip()
+        # Strip optional markdown JSON fences cleanly
+        fence_match = re.match(r"^```(?:json)?\s*([\s\S]*?)\s*```$", cleaned, flags=re.IGNORECASE)
+        if fence_match:
+            cleaned = fence_match.group(1).strip()
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError as exc:
+            raise LLMProviderError(f"Malformed JSON from LLM provider: {exc}") from exc
+        if not isinstance(parsed, dict):
+            raise LLMProviderError("Structured extraction expected a top-level JSON object.")
+        return parsed
+
+    async def generate_structured_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        provider_override: Optional[str] = None,
+        timeout_seconds: float = 35.0,
+    ) -> Tuple[Dict[str, Any], str, str]:
+        """
+        Execute a structured JSON-mode call against the selected LLM provider.
+        Returns (parsed_json_dict, provider_used, model_used).
+        Never fabricates fallback data on failure.
+        """
+        target_provider = (provider_override or self.provider).strip().lower()
+        if target_provider not in VALID_PROVIDERS:
+            raise LLMProviderError(f"Unsupported LLM provider: {target_provider}")
+
+        if target_provider == "openai":
+            if not self.openai_api_key:
+                raise LLMProviderError("OpenAI provider selected but OPENAI_API_KEY is not configured.")
+            try:
+                from openai import AsyncOpenAI
+                client = AsyncOpenAI(api_key=self.openai_api_key, timeout=timeout_seconds)
+                response = await client.chat.completions.create(
+                    model=self.openai_model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=0.0,
+                    response_format={"type": "json_object"},
+                )
+                raw = response.choices[0].message.content or ""
+                return self._parse_json_payload(raw), "openai", self.openai_model
+            except LLMProviderError:
+                raise
+            except Exception as exc:
+                raise LLMProviderError(f"OpenAI structured generation failed: {type(exc).__name__}") from exc
+
+        if target_provider == "gemini":
+            if not self.gemini_api_key:
+                raise LLMProviderError("Gemini provider selected but GEMINI_API_KEY is not configured.")
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.gemini_model}:generateContent?key={self.gemini_api_key}"
+            payload = {
+                "contents": [{"parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}],
+                "generationConfig": {
+                    "temperature": 0.0,
+                    "maxOutputTokens": 4096,
+                    "responseMimeType": "application/json",
+                },
+            }
+            try:
+                async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+                    resp = await client.post(url, json=payload)
+                if resp.status_code != 200:
+                    raise LLMProviderError(f"Gemini HTTP {resp.status_code}")
+                data = resp.json()
+                raw = data["candidates"][0]["content"]["parts"][0]["text"]
+                return self._parse_json_payload(raw), "gemini", self.gemini_model
+            except LLMProviderError:
+                raise
+            except Exception as exc:
+                raise LLMProviderError(f"Gemini structured generation failed: {type(exc).__name__}") from exc
+
+        if target_provider == "groq":
+            if not self.groq_api_key:
+                raise LLMProviderError("Groq provider selected but GROQ_API_KEY is not configured.")
+            url = "https://api.groq.com/openai/v1/chat/completions"
+            headers = {
+                "Authorization": f"Bearer {self.groq_api_key}",
+                "Content-Type": "application/json",
+            }
+            payload = {
+                "model": self.groq_model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0.0,
+                "response_format": {"type": "json_object"},
+            }
+            try:
+                async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+                    resp = await client.post(url, headers=headers, json=payload)
+                if resp.status_code != 200:
+                    raise LLMProviderError(f"Groq HTTP {resp.status_code}")
+                data = resp.json()
+                raw = data["choices"][0]["message"]["content"]
+                return self._parse_json_payload(raw), "groq", self.groq_model
+            except LLMProviderError:
+                raise
+            except Exception as exc:
+                raise LLMProviderError(f"Groq structured generation failed: {type(exc).__name__}") from exc
+
+        # Ollama local provider
+        url = f"{self.ollama_base_url.rstrip('/')}/api/generate"
+        payload = {
+            "model": self.ollama_model,
+            "prompt": f"{system_prompt}\n\n{user_prompt}",
+            "format": "json",
+            "stream": False,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+                resp = await client.post(url, json=payload)
+            if resp.status_code != 200:
+                raise LLMProviderError(f"Ollama HTTP {resp.status_code}")
+            raw = resp.json().get("response", "")
+            return self._parse_json_payload(raw), "ollama", self.ollama_model
+        except LLMProviderError:
+            raise
+        except Exception as exc:
+            raise LLMProviderError(f"Ollama structured generation failed: {type(exc).__name__}") from exc
 
     async def _call_gemini(self, system_prompt: str, user_prompt: str) -> Optional[str]:
         """Call Google Gemini Generative Language REST API."""

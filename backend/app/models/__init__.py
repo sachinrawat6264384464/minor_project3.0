@@ -1,7 +1,7 @@
 from app.db.session import Base
 from app.models.user import User
 from app.models.project import Project
-from app.models.paper import Paper, PaperSection
+from app.models.paper import Paper, PaperSection, PaperAnalysis
 from app.models.chunk import DocumentChunk
 from app.models.chat import Conversation, Message
 from app.models.gap import ResearchGapAnalysis, CandidateGap, GapEvidence
@@ -14,6 +14,7 @@ __all__ = [
     "Project",
     "Paper",
     "PaperSection",
+    "PaperAnalysis",
     "DocumentChunk",
     "Conversation",
     "Message",

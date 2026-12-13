@@ -20,6 +20,13 @@ def init_db(db: Session) -> None:
     # Create tables if not present
     Base.metadata.create_all(bind=engine)
 
+    # Ensure Phase 1 PaperAnalysis migration & indexes exist
+    try:
+        from app.db.migrate_paper_analysis import run_paper_analysis_migration
+        run_paper_analysis_migration()
+    except Exception as e:
+        print(f"PaperAnalysis migration note: {e}")
+
     # Safe schema migration for users table in Postgres / Neon
     if not settings.DATABASE_URL.startswith("sqlite"):
         try:

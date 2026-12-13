@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.paper import Paper, PaperSection
 from app.models.chunk import DocumentChunk
 from app.rag.embeddings import embedding_service
+from app.rag.section_detector import section_detector
 
 SECTION_KEYWORDS = {
     "Abstract": [r"\babstract\b"],
@@ -25,43 +26,12 @@ class PDFIngestionService:
 
     def extract_text_and_sections(self, pdf_bytes: bytes) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
         """
-        Extract pages with PyMuPDF and segment into section boundaries.
+        Extract pages with PyMuPDF font/layout-aware SectionDetector and segment into section boundaries.
         Returns (pages_list, detected_sections_map).
         """
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-        pages_data = []
-        full_text_builder = []
-        current_section = "Introduction"
-        sections_map: Dict[str, List[str]] = {}
-
-        for page_num in range(len(doc)):
-            page = doc[page_num]
-            text = page.get_text("text")
-            
-            # Clean whitespace artifacts
-            cleaned_text = re.sub(r'\n+', '\n', text).strip()
-            pages_data.append({
-                "page_number": page_num + 1,
-                "text": cleaned_text
-            })
-            
-            # Detect sections
-            lines = cleaned_text.split('\n')
-            for line in lines:
-                line_lower = line.strip().lower()
-                if len(line_lower) < 60:  # Heading candidate length limit
-                    for sec_name, patterns in SECTION_KEYWORDS.items():
-                        if any(re.search(pat, line_lower) for pat in patterns):
-                            current_section = sec_name
-                            break
-                
-                if current_section not in sections_map:
-                    sections_map[current_section] = []
-                sections_map[current_section].append(line)
-
-        # Merge section texts
-        merged_sections = {k: "\n".join(v) for k, v in sections_map.items() if v}
-        return pages_data, merged_sections
+        parsed = section_detector.parse_pdf(pdf_bytes)
+        self._last_section_bounds = parsed.get("section_bounds", {})
+        return parsed["pages"], parsed["sections_map"]
 
     def chunk_paper_pages(
         self,
@@ -72,43 +42,61 @@ class PDFIngestionService:
         overlap: int = 100
     ) -> List[Dict[str, Any]]:
         """
-        Section-aware chunking preserving page numbers and section labels.
+        Section-aware chunking preserving page numbers, original headings, and normalized section labels.
         """
         chunks = []
         chunk_idx = 0
 
         for p_info in pages_data:
             page_num = p_info["page_number"]
-            text = p_info["text"]
-            
-            words = text.split()
-            if not words:
-                continue
+            segments = p_info.get("segments")
 
-            i = 0
-            while i < len(words):
-                chunk_words = words[i:i + chunk_size]
-                chunk_text = " ".join(chunk_words)
-                
-                # Simple section detection inside chunk
-                sec_name = "Body Text"
-                for sec, patterns in SECTION_KEYWORDS.items():
-                    if any(re.search(pat, chunk_text.lower()) for pat in patterns):
-                        sec_name = sec
+            if not segments:
+                text = p_info.get("text", "")
+                if text:
+                    segments = [{
+                        "text": text,
+                        "original_section": None,
+                        "normalized_section": "Unknown",
+                    }]
+                else:
+                    segments = []
+
+            for seg in segments:
+                seg_text = seg.get("text", "")
+                words = seg_text.split()
+                if not words:
+                    continue
+
+                orig_sec = seg.get("original_section")
+                norm_sec = seg.get("normalized_section") or "Unknown"
+
+                i = 0
+                step = max(1, chunk_size - overlap)
+                while i < len(words):
+                    chunk_words = words[i:i + chunk_size]
+                    chunk_text = " ".join(chunk_words)
+
+                    chunks.append({
+                        "paper_id": paper_id,
+                        "project_id": project_id,
+                        "chunk_index": chunk_idx,
+                        "content": chunk_text,
+                        "section_name": norm_sec,
+                        "original_section": orig_sec,
+                        "normalized_section": norm_sec,
+                        "page_number": page_num,
+                        "parent_id": None,
+                        "chunk_metadata": {
+                            "original_section": orig_sec,
+                            "normalized_section": norm_sec,
+                        },
+                    })
+
+                    chunk_idx += 1
+                    if i + chunk_size >= len(words):
                         break
-
-                chunks.append({
-                    "paper_id": paper_id,
-                    "project_id": project_id,
-                    "chunk_index": chunk_idx,
-                    "content": chunk_text,
-                    "section_name": sec_name,
-                    "page_number": page_num,
-                    "parent_id": None
-                })
-                
-                chunk_idx += 1
-                i += (chunk_size - overlap)
+                    i += step
 
         return chunks
 
@@ -125,14 +113,24 @@ class PDFIngestionService:
             paper.ingestion_status = "PROCESSING"
             db.commit()
 
-            # 1. Extract text and sections
-            pages_data, sections_map = self.extract_text_and_sections(pdf_bytes)
-            
-            # Save sections to DB
+            # 1. Extract text and sections via layout-aware SectionDetector
+            parsed = section_detector.parse_pdf(pdf_bytes)
+            pages_data = parsed["pages"]
+            sections_map = parsed["sections_map"]
+            section_bounds = parsed.get("section_bounds", {})
+
+            # Remove prior chunks/sections cleanly if re-indexing
+            db.query(PaperSection).filter(PaperSection.paper_id == paper.id).delete()
+            db.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).delete()
+
+            # Save sections to DB with page spans
             for sec_name, content in sections_map.items():
+                bounds = section_bounds.get(sec_name, {})
                 sec_obj = PaperSection(
                     paper_id=paper.id,
                     section_name=sec_name,
+                    start_page=bounds.get("start_page", 1),
+                    end_page=bounds.get("end_page", 1),
                     content=content[:50000]
                 )
                 db.add(sec_obj)
@@ -157,16 +155,33 @@ class PDFIngestionService:
                     content=c_info["content"],
                     section_name=c_info["section_name"],
                     page_number=c_info["page_number"],
-                    embedding=emb
+                    embedding=emb,
+                    chunk_metadata=c_info.get("chunk_metadata", {})
                 )
                 if hasattr(chunk_obj, "embedding_vec") and emb:
                     chunk_obj.embedding_vec = emb
                 db.add(chunk_obj)
 
-            # Extract basic findings heuristics if LLM isn't present
+            # Extract basic section snippets without fabricating absent fields
             paper.extracted_findings = self._extract_findings_fallback(sections_map)
             paper.ingestion_status = "INDEXED"
             db.commit()
+
+            # Trigger Phase 1 structured extraction automatically when an LLM provider is configured
+            try:
+                from app.services.llm_service import llm_service
+                from app.services.extraction_service import extraction_service
+                if llm_service.has_configured_provider() and chunks_data:
+                    analysis = extraction_service.create_processing_record(db=db, paper=paper)
+                    if analysis.status == "PROCESSING":
+                        await extraction_service.execute_extraction(
+                            db=db,
+                            analysis_id=analysis.id,
+                            paper_id=paper.id,
+                        )
+            except Exception as ext_exc:
+                # Never mark paper ingestion FAILED if extraction encounters a transient issue
+                print(f"Auto structured extraction note for paper {paper.id}: {ext_exc}")
 
         except Exception as e:
             db.rollback()
@@ -245,9 +260,13 @@ class PDFIngestionService:
                 project_id=paper.project_id,
                 chunk_index=0,
                 content=summary_content,
-                section_name="Abstract & Overview",
+                section_name="Abstract",
                 page_number=1,
-                embedding=emb0
+                embedding=emb0,
+                chunk_metadata={
+                    "original_section": "Abstract",
+                    "normalized_section": "Abstract",
+                }
             )
             if hasattr(chunk_obj, "embedding_vec") and emb0:
                 chunk_obj.embedding_vec = emb0
@@ -255,12 +274,12 @@ class PDFIngestionService:
 
             paper.extracted_findings = {
                 "objective": (paper.abstract or paper.title)[:300],
-                "methodology": f"Empirical academic study presented in {paper.venue or 'published literature'}",
-                "dataset": "Benchmark evaluation dataset",
-                "evaluation_metrics": "Empirical accuracy and performance metrics",
-                "results": f"Core findings and algorithmic contributions reported in {paper.title}",
-                "limitations": "Out-of-distribution robustness and hardware scalability constraints",
-                "future_work": "Extended ablation studies and multi-domain evaluation"
+                "methodology": "Not reported",
+                "dataset": "Not reported",
+                "evaluation_metrics": "Not reported",
+                "results": "Not reported",
+                "limitations": "Not reported",
+                "future_work": "Not reported"
             }
             paper.ingestion_status = "INDEXED"
             db.commit()

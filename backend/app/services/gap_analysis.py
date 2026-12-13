@@ -83,6 +83,17 @@ class ResearchGapEngine:
             analysis.summary = f"Analysis failed: {str(e)}"
             db.commit()
 
+    async def run_analysis_background(self, analysis_id: str) -> None:
+        """
+        Background-safe wrapper that opens and closes an independent SQLAlchemy session.
+        """
+        from app.db.session import SessionLocal
+        db = SessionLocal()
+        try:
+            await self.run_analysis(db=db, analysis_id=analysis_id)
+        finally:
+            db.close()
+
     def _generate_candidate_gaps(self, topic: str, papers: List[Paper]) -> List[Dict[str, Any]]:
         paper_titles = [p.title for p in papers] if papers else ["Recent Literature"]
         

@@ -1,18 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { 
   ShieldAlert, 
   Sparkles, 
-  Search, 
   CheckCircle2, 
   BookOpen, 
   FileText,
-  ChevronRight
+  ChevronRight,
+  Layers,
+  AlertCircle
 } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, ApiError } from "@/lib/api";
+import { Project } from "@/types";
 
 interface PriorArtMatch {
   paper_title: string;
@@ -33,7 +35,11 @@ interface NoveltyResponse {
   suggested_refinements: string[];
 }
 
-export default function NoveltyCheckerClient({ projectId = "1ab957e7-e64e-4343-8c9b-7ef9ed5d3e91" }: { projectId?: string }) {
+export default function NoveltyCheckerClient({ projectId }: { projectId?: string }) {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projectId || "");
+  const [apiError, setApiError] = useState<string | null>(null);
+
   const [proposedTitle, setProposedTitle] = useState(
     "Adaptive Cross-Attention with Uncertainty Quantification for Low-Latency Vision-Language Navigation"
   );
@@ -47,18 +53,42 @@ export default function NoveltyCheckerClient({ projectId = "1ab957e7-e64e-4343-8
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<NoveltyResponse | null>(null);
 
+  useEffect(() => {
+    if (projectId) {
+      setSelectedProjectId(projectId);
+    } else {
+      apiRequest<Project[]>("/projects")
+        .then((data) => {
+          setProjects(data);
+          if (data.length > 0) setSelectedProjectId(data[0].id);
+        })
+        .catch((err: any) => {
+          if (err instanceof ApiError && err.status === 401) {
+            setApiError("Authentication required. Please sign in to run prior-art novelty verification.");
+          } else {
+            setApiError(err?.message || "Failed to load user projects.");
+          }
+        });
+    }
+  }, [projectId]);
+
   const handleRunNoveltyCheck = async () => {
+    if (!selectedProjectId) {
+      setApiError("Please select or create a research project first.");
+      return;
+    }
     if (!proposedTitle || !proposedAbstract) {
-      alert("Please provide both proposed title and abstract.");
+      setApiError("Please provide both proposed title and abstract.");
       return;
     }
 
     setLoading(true);
+    setApiError(null);
     try {
       const data = await apiRequest<NoveltyResponse>("/novelty/check", {
         method: "POST",
         body: JSON.stringify({
-          project_id: projectId,
+          project_id: selectedProjectId,
           proposed_title: proposedTitle,
           proposed_abstract: proposedAbstract,
           proposed_methodology: proposedMethodology
@@ -66,33 +96,8 @@ export default function NoveltyCheckerClient({ projectId = "1ab957e7-e64e-4343-8
       });
       setResult(data);
     } catch (err: any) {
-      alert("Novelty Check note: " + (err.message || err));
-      // Fallback preview
-      setResult({
-        novelty_score: 84,
-        verdict: "High Novelty — Strong Dissertation / Publication Potential",
-        confidence: 0.94,
-        closest_prior_art: [
-          {
-            paper_title: "Advancements in Vision Transformers for Medical Image Segmentation",
-            year: 2024,
-            similarity_percent: 28,
-            matched_section: "Methodology & Results",
-            overlapping_excerpt: "Standard dense multi-head self-attention mechanisms without dynamic entropy gating or latency constraints.",
-            novelty_threat_level: "LOW"
-          }
-        ],
-        synthesized_review: "The proposed entropy-regularized cross-attention mechanism represents a distinctive contribution. Closest prior literature focuses primarily on static dense attention kernels without runtime uncertainty modulation.",
-        key_differentiators: [
-          "Dynamic uncertainty gating mitigating over-computation",
-          "Sub-millisecond inference throughput on edge devices",
-          "Ablation against Matterport3D cross-room benchmark splits"
-        ],
-        suggested_refinements: [
-          "Explicitly compare failure modes against standard Swin-UNet baselines",
-          "Include memory consumption curves across increasing token lengths"
-        ]
-      });
+      setResult(null);
+      setApiError(err?.message || "Failed to evaluate thesis novelty.");
     } finally {
       setLoading(false);
     }
@@ -112,7 +117,7 @@ export default function NoveltyCheckerClient({ projectId = "1ab957e7-e64e-4343-8
 
   return (
     <div className="flex min-h-screen bg-canvas">
-      <Sidebar projectId={projectId} />
+      <Sidebar projectId={selectedProjectId || undefined} />
 
       <div className="flex-1 flex flex-col min-w-0">
         <Navbar />
@@ -136,7 +141,31 @@ export default function NoveltyCheckerClient({ projectId = "1ab957e7-e64e-4343-8
                 Input your proposed thesis title and abstract. The engine verifies semantic overlap against indexed literature to compute a 0–100% Novelty Score.
               </p>
             </div>
+
+            {!projectId && projects.length > 0 && (
+              <div className="flex items-center gap-2 bg-white px-3.5 py-2 rounded-xl border border-royal-border text-xs">
+                <Layers className="w-4 h-4 text-royal-600" />
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
+
+          {apiError && (
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{apiError}</span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Input Form Column */}

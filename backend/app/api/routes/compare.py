@@ -3,10 +3,9 @@ from sqlalchemy.orm import Session
 from typing import List
 from app.db.session import get_db
 from app.models.user import User
-from app.models.project import Project
 from app.models.paper import Paper
 from app.schemas.paper import PaperCompareRequest, PaperComparisonResult
-from app.api.routes.auth import get_current_user
+from app.api.routes.auth import get_current_user, verify_project_ownership
 
 router = APIRouter()
 
@@ -16,13 +15,14 @@ def compare_papers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == req.project_id, Project.user_id == current_user.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    verify_project_ownership(db, req.project_id, current_user)
 
-    papers = db.query(Paper).filter(Paper.id.in_(req.paper_ids)).all()
+    papers = db.query(Paper).filter(
+        Paper.id.in_(req.paper_ids),
+        Paper.project_id == req.project_id
+    ).all()
     results = []
-    
+
     for p in papers:
         findings = p.extracted_findings or {}
         results.append(PaperComparisonResult(

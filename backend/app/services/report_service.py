@@ -1,4 +1,5 @@
 from typing import List, Dict, Any
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.paper import Paper
@@ -42,7 +43,7 @@ class ReportService:
             f"# {project.title} — Academic Literature & Research Gap Report",
             f"**Research Topic:** {project.research_topic}",
             f"**Primary Question:** {project.primary_question or 'N/A'}",
-            f"**Generated Date:** 2026-10-10",
+            f"**Generated Date:** {datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
             "\n---\n",
             "## 1. Executive Summary",
             f"This systematic report synthesizes findings across {len(papers)} indexed academic papers "

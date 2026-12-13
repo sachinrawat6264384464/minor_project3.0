@@ -1,11 +1,16 @@
 from typing import List, Dict, Any, Optional
 import json
+import threading
 import httpx
 from app.core.config import settings
 
+VALID_PROVIDERS = {"openai", "gemini", "groq", "ollama"}
+
 class LLMService:
     def __init__(self):
-        self.provider = settings.AI_PROVIDER
+        self._default_provider = settings.AI_PROVIDER
+        self._user_providers: Dict[str, str] = {}
+        self._provider_lock = threading.Lock()
         self.openai_api_key = settings.OPENAI_API_KEY
         self.openai_model = settings.LLM_MODEL
         self.gemini_api_key = settings.GEMINI_API_KEY
@@ -15,34 +20,53 @@ class LLMService:
         self.ollama_base_url = settings.OLLAMA_BASE_URL
         self.ollama_model = settings.OLLAMA_MODEL
 
-    def get_available_providers(self) -> List[Dict[str, Any]]:
-        """List all providers and their readiness status."""
+    @property
+    def provider(self) -> str:
+        """Read-only server default provider to avoid cross-user mutation."""
+        return self._default_provider
+
+    def get_user_provider(self, user_id: Optional[str]) -> str:
+        if not user_id:
+            return self._default_provider
+        with self._provider_lock:
+            return self._user_providers.get(user_id, self._default_provider)
+
+    def set_user_provider(self, user_id: str, new_provider: str) -> str:
+        if new_provider not in VALID_PROVIDERS:
+            raise ValueError(f"Invalid provider. Choose from {sorted(VALID_PROVIDERS)}")
+        with self._provider_lock:
+            self._user_providers[user_id] = new_provider
+        return new_provider
+
+    def get_available_providers(self, active_provider: Optional[str] = None) -> List[Dict[str, Any]]:
+        """List all providers and their readiness status for the active scope."""
+        current = active_provider or self._default_provider
         return [
             {
                 "id": "openai",
                 "name": "OpenAI (GPT-4o-mini)",
-                "active": self.provider == "openai",
+                "active": current == "openai",
                 "configured": bool(self.openai_api_key),
                 "model": self.openai_model
             },
             {
                 "id": "gemini",
                 "name": "Google Gemini 2.0 / 1.5 Flash (Free Tier)",
-                "active": self.provider == "gemini",
+                "active": current == "gemini",
                 "configured": bool(self.gemini_api_key),
                 "model": self.gemini_model
             },
             {
                 "id": "groq",
                 "name": "Groq LLaMA-3.3-70B (Ultra-Fast Free)",
-                "active": self.provider == "groq",
+                "active": current == "groq",
                 "configured": bool(self.groq_api_key),
                 "model": self.groq_model
             },
             {
                 "id": "ollama",
                 "name": "Ollama (Local Private LLM)",
-                "active": self.provider == "ollama",
+                "active": current == "ollama",
                 "configured": True,
                 "model": self.ollama_model
             }

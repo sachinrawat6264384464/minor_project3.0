@@ -10,15 +10,18 @@ from app.models.paper import Paper
 from app.schemas.paper import PaperSearchQuery, PaperCreate, PaperResponse, BatchIngestRequest
 from app.services.paper_discovery import discovery_service
 from app.services.pdf_ingestion import pdf_ingestion_service
-from app.api.routes.auth import get_current_user
+from app.api.routes.auth import get_current_user, verify_project_ownership
 from app.core.config import settings
 
 router = APIRouter()
 
 @router.post("/search")
-async def search_academic_papers(query_in: PaperSearchQuery):
+async def search_academic_papers(
+    query_in: PaperSearchQuery,
+    current_user: User = Depends(get_current_user)
+):
     results = await discovery_service.search_all(
-        query=query_in.query, 
+        query=query_in.query,
         limit=query_in.limit or 10,
         source=query_in.source or "all"
     )
@@ -30,25 +33,11 @@ async def batch_process_papers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == batch_in.project_id).first()
-    if not project:
-        project = db.query(Project).filter(Project.user_id == current_user.id).first()
-        if not project:
-            project = Project(
-                id=str(uuid.uuid4()),
-                user_id=current_user.id,
-                title="Medical Imaging & Deep Transformers",
-                research_topic="Autonomous Academic Research"
-            )
-            db.add(project)
-            db.commit()
-            db.refresh(project)
-
+    project = verify_project_ownership(db, batch_in.project_id, current_user)
     target_project_id = project.id
 
     processed_papers = []
     for item in batch_in.papers:
-        # Check if already exists in this project
         existing = db.query(Paper).filter(
             Paper.project_id == target_project_id,
             Paper.title == item.title
@@ -75,7 +64,6 @@ async def batch_process_papers(
             db.commit()
             db.refresh(paper)
 
-        # Ingestion into vector DB
         if item.pdf_url:
             await pdf_ingestion_service.download_and_index_pdf(db, paper, item.pdf_url)
         else:
@@ -104,9 +92,7 @@ async def add_paper_to_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == paper_in.project_id, Project.user_id == current_user.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    verify_project_ownership(db, paper_in.project_id, current_user)
 
     paper = Paper(
         project_id=paper_in.project_id,
@@ -136,23 +122,38 @@ async def upload_pdf_paper(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == project_id, Project.user_id == current_user.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    verify_project_ownership(db, project_id, current_user)
 
-    if not file.filename.endswith(".pdf"):
+    safe_filename = os.path.basename(file.filename or "document.pdf")
+    if not safe_filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported")
 
     content = await file.read()
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds maximum allowed upload size of {settings.MAX_UPLOAD_SIZE_MB} MB."
+        )
+    if len(content) < 4 or content[:4] != b"%PDF":
+        raise HTTPException(status_code=400, detail="Invalid PDF file content.")
+
     file_hash = pdf_ingestion_service.compute_file_hash(content)
 
-    # Save to Neon Object Storage bucket or local directory
+    # Check SHA-256 duplicate within this project
+    duplicate = db.query(Paper).filter(
+        Paper.project_id == project_id,
+        Paper.file_hash == file_hash
+    ).first()
+    if duplicate:
+        return duplicate
+
     file_id = str(uuid.uuid4())
-    saved_filename = f"{file_id}_{file.filename}"
+    saved_filename = f"{file_id}_{safe_filename}"
     from app.services.storage_service import storage_service
     file_path = storage_service.upload_file(content, saved_filename)
 
-    clean_title = file.filename.replace(".pdf", "").replace("_", " ").title()
+    clean_title = safe_filename[:-4].replace("_", " ").title()
 
     paper = Paper(
         project_id=project_id,
@@ -165,12 +166,11 @@ async def upload_pdf_paper(
     db.commit()
     db.refresh(paper)
 
-    # Run background ingestion
+    # Run background ingestion with an independent DB session
     if background_tasks:
         background_tasks.add_task(
-            pdf_ingestion_service.process_and_index_paper,
-            db=db,
-            paper=paper,
+            pdf_ingestion_service.process_and_index_paper_background,
+            paper_id=paper.id,
             pdf_bytes=content
         )
     else:
@@ -184,9 +184,7 @@ def get_project_papers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == project_id, Project.user_id == current_user.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    verify_project_ownership(db, project_id, current_user)
     return db.query(Paper).filter(Paper.project_id == project_id).all()
 
 @router.get("/{paper_id}/bibtex")
@@ -201,6 +199,8 @@ def get_paper_bibtex(
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
 
+    verify_project_ownership(db, paper.project_id, current_user)
+
     bib_str = generate_bibtex({
         "title": paper.title,
         "authors": paper.authors,
@@ -214,4 +214,3 @@ def get_paper_bibtex(
         media_type="text/plain",
         headers={"Content-Disposition": f"attachment; filename={paper_id}.bib"}
     )
-

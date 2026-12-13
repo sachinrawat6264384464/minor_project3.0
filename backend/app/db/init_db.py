@@ -4,6 +4,8 @@ from app.models import Base, User
 from app.core.security import get_password_hash
 from sqlalchemy import text
 from app.core.config import settings
+import os
+import secrets
 
 def init_db(db: Session) -> None:
     # If using PostgreSQL / Neon, ensure pgvector extension and FTS migration are enabled
@@ -31,17 +33,19 @@ def init_db(db: Session) -> None:
         except Exception as e:
             print(f"Schema synchronization note: {e}")
 
-    # Create default demo/test user if not exists
-    user = db.query(User).filter(User.email == "scholar@example.com").first()
-    if not user:
-        demo_user = User(
-            email="scholar@example.com",
-            username="dralex",
-            role="researcher",
-            hashed_password=get_password_hash("ResearchPass2026!"),
-            full_name="Dr. Alex Vance",
-            is_active=True,
-            is_superuser=True
-        )
-        db.add(demo_user)
-        db.commit()
+    # Seed demo user ONLY when DEMO_MODE is explicitly enabled
+    if settings.DEMO_MODE:
+        user = db.query(User).filter(User.email == "scholar@example.com").first()
+        if not user:
+            demo_password = os.getenv("DEMO_USER_PASSWORD") or secrets.token_urlsafe(16)
+            demo_user = User(
+                email="scholar@example.com",
+                username="dralex",
+                role="researcher",
+                hashed_password=get_password_hash(demo_password),
+                full_name="Dr. Alex Vance",
+                is_active=True,
+                is_superuser=False,
+            )
+            db.add(demo_user)
+            db.commit()

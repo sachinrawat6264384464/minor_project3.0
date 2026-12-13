@@ -175,6 +175,24 @@ class PDFIngestionService:
             db.commit()
             print(f"Ingestion failed for paper {paper.id}: {e}")
 
+    async def process_and_index_paper_background(
+        self,
+        paper_id: str,
+        pdf_bytes: bytes
+    ) -> None:
+        """
+        Background-safe wrapper that creates and closes an independent SQLAlchemy session.
+        """
+        from app.db.session import SessionLocal
+        db = SessionLocal()
+        try:
+            paper = db.query(Paper).filter(Paper.id == paper_id).first()
+            if not paper:
+                return
+            await self.process_and_index_paper(db=db, paper=paper, pdf_bytes=pdf_bytes)
+        finally:
+            db.close()
+
     def _extract_findings_fallback(self, sections_map: Dict[str, str]) -> Dict[str, Any]:
         return {
             "objective": sections_map.get("Abstract", sections_map.get("Introduction", "Not reported"))[:300],

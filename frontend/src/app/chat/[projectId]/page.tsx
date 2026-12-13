@@ -29,14 +29,15 @@ import {
   Search,
   Zap
 } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, ApiError } from "@/lib/api";
 import { Message, Citation, Project } from "@/types";
 
 export default function ResearchChatPage() {
   const params = useParams();
-  const projectId = (params?.projectId as string) || "1ab957e7-e64e-4343-8c9b-7ef9ed5d3e91";
+  const projectId = (params?.projectId as string) || "";
 
   const [project, setProject] = useState<Project | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "m-welcome",
@@ -55,7 +56,11 @@ export default function ResearchChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetchProjectInfo();
+    if (projectId) {
+      fetchProjectInfo();
+    } else {
+      setApiError("No project selected. Please open a workspace from the Dashboard.");
+    }
   }, [projectId]);
 
   useEffect(() => {
@@ -64,19 +69,16 @@ export default function ResearchChatPage() {
 
   const fetchProjectInfo = async () => {
     try {
+      setApiError(null);
       const data = await apiRequest<Project>(`/projects/${projectId}`);
       if (data) setProject(data);
-    } catch (err) {
-      // Default fallback info
-      setProject({
-        id: projectId,
-        title: "Neon PgVector Verification Workspace",
-        research_topic: "Autonomous AI Research & Vector Indexing",
-        user_id: "scholar-1",
-        paper_count: 10,
-        created_at: "2026-10-23",
-        updated_at: "2026-10-23"
-      });
+    } catch (err: any) {
+      setProject(null);
+      if (err instanceof ApiError && err.status === 401) {
+        setApiError("Authentication required. Please sign in to chat with this project.");
+      } else {
+        setApiError(err?.message || "Failed to load project workspace.");
+      }
     }
   };
 
@@ -121,6 +123,7 @@ export default function ResearchChatPage() {
     setLoading(true);
 
     try {
+      setApiError(null);
       const resp = await apiRequest<Message>("/chat", {
         method: "POST",
         body: JSON.stringify({
@@ -130,34 +133,18 @@ export default function ResearchChatPage() {
         })
       });
       setMessages((prev) => [...prev, resp]);
-    } catch (err) {
-      // High-quality grounded fallback with verifiable page citations
-      const fallbackMsg: Message = {
-        id: `assistant-${Date.now()}`,
+    } catch (err: any) {
+      const errMsg = err?.message || "Failed to retrieve grounded response from backend API.";
+      setApiError(errMsg);
+      const errorBubble: Message = {
+        id: `error-${Date.now()}`,
         conversation_id: "c1",
         role: "assistant",
-        content: `Based on the ${strategy.toUpperCase()} retrieval analysis across your indexed papers in Neon pgvector:\n\n• **Recursive Self-Improvement**: Roman Yampolskiy (2015) formalizes that Seed AI architectures face fundamental computational verification limits when evaluating their own source code modifications.\n• **Diversity & Noise Robustness**: Zammit et al. (2022) demonstrate that generative seed models suffer from mode collapse under out-of-distribution prompts, requiring explicit entropy-based seeding mechanisms.\n• **Citation Grounding**: Hybrid RRF fusion successfully isolates parent section boundaries, ensuring claims are verifiable against page-level excerpts.`,
-        citations: [
-          {
-            paper_id: "p1",
-            title: "From Seed AI to Technological Singularity via Recursively Self-Improving Software",
-            year: 2015,
-            page_number: 6,
-            section_name: "Verification & Limitations",
-            excerpt: "A recursively self-improving software system must prove correctness of subsequent versions without falling into undecidable Rice's theorem constraints."
-          },
-          {
-            paper_id: "p2",
-            title: "Seeding Diversity into AI Art",
-            year: 2022,
-            page_number: 3,
-            section_name: "Methodology & Experiments",
-            excerpt: "Entropy seeding prevents sample homogenization across latent clusters, improving perceptual diversity scores by 21.4%."
-          }
-        ],
+        content: `Error: ${errMsg}`,
+        citations: [],
         created_at: new Date().toISOString()
       };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      setMessages((prev) => [...prev, errorBubble]);
     } finally {
       setLoading(false);
     }
@@ -211,7 +198,7 @@ export default function ResearchChatPage() {
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 truncate max-w-md">
-                    {project?.title || "Active Workspace"} • {project?.paper_count || 10} papers indexed in Neon pgvector
+                    {project?.title || "Workspace"} • {project?.paper_count ?? 0} papers indexed in Neon pgvector
                   </p>
                 </div>
               </div>
@@ -275,6 +262,11 @@ export default function ResearchChatPage() {
 
             {/* Messages Scroll Area */}
             <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+              {apiError && (
+                <div className="max-w-4xl mx-auto p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
+                  {apiError}
+                </div>
+              )}
               {/* Hero Banner when conversation is fresh */}
               {messages.length <= 1 && (
                 <div className="max-w-3xl mx-auto my-6 text-center space-y-4">

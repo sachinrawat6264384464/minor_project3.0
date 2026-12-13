@@ -6,7 +6,7 @@ from app.models.user import User
 from app.models.project import Project
 from app.models.paper import Paper
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectResponse
-from app.api.routes.auth import get_current_user
+from app.api.routes.auth import get_current_user, verify_project_ownership
 
 router = APIRouter()
 
@@ -107,9 +107,7 @@ def generate_project_share_link(
     current_user: User = Depends(get_current_user)
 ):
     """Generate a shareable token link for dissertation advisors and co-authors."""
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    project = verify_project_ownership(db, project_id, current_user)
 
     role = data.get("role", "advisor_viewer")
     import hashlib
@@ -120,7 +118,7 @@ def generate_project_share_link(
         "share_token": share_token,
         "role": role,
         "share_url": f"/workspace/{project.id}?share_token={share_token}&role={role}",
-        "message": "Advisor review link generated successfully. Anyone with this link can inspect papers and gap matrices."
+        "message": "Advisor review link generated successfully."
     }
 
 @router.get("/{project_id}/collaborators")
@@ -129,27 +127,14 @@ def get_project_collaborators(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Get active research team members and advisors."""
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    """Get active research team members and advisors for owned project."""
+    verify_project_ownership(db, project_id, current_user)
 
     return {
         "owner": {
             "email": current_user.email,
             "role": "Lead Principal Investigator (Owner)"
         },
-        "collaborators": [
-            {
-                "email": "advisor.thesis@university.edu",
-                "role": "Dissertation Advisor (Reviewer)",
-                "status": "Active Reviewer"
-            },
-            {
-                "email": "coauthor.ai@lab.org",
-                "role": "Co-Author (Editor)",
-                "status": "Invited"
-            }
-        ]
+        "collaborators": []
     }
 

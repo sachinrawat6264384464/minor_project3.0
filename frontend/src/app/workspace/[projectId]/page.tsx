@@ -18,7 +18,7 @@ import {
   GitCompare, 
   AlertCircle 
 } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, apiUpload, ApiError } from "@/lib/api";
 import { Paper, Project } from "@/types";
 
 export default function WorkspacePage() {
@@ -27,6 +27,7 @@ export default function WorkspacePage() {
 
   const [project, setProject] = useState<Project | null>(null);
   const [papers, setPapers] = useState<Paper[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
@@ -42,18 +43,16 @@ export default function WorkspacePage() {
 
   const fetchProjectData = async () => {
     try {
+      setError(null);
       const data = await apiRequest<Project>(`/projects/${projectId}`);
       setProject(data);
-    } catch (err) {
-      setProject({
-        id: projectId,
-        title: "Medical Imaging Segmentation Workspace",
-        research_topic: "Vision Transformers & Deep Learning",
-        primary_question: "Evaluating segmentation accuracy under noise",
-        user_id: "u1",
-        created_at: "2026-10-09",
-        updated_at: "2026-10-09"
-      });
+    } catch (err: any) {
+      setProject(null);
+      if (err instanceof ApiError && err.status === 401) {
+        setError("Authentication required. Please sign in to view this project workspace.");
+      } else {
+        setError(err?.message || "Failed to load project workspace.");
+      }
     }
   };
 
@@ -61,37 +60,9 @@ export default function WorkspacePage() {
     try {
       const data = await apiRequest<Paper[]>(`/papers/project/${projectId}`);
       setPapers(data);
-    } catch (err) {
-      setPapers([
-        {
-          id: "p1",
-          project_id: projectId,
-          title: "Advancements in Vision Transformers for Medical Image Segmentation",
-          authors: ["Dr. Elena Rostova", "Prof. Marcus Thorne"],
-          year: 2025,
-          venue: "IEEE TNNLS",
-          doi: "10.1016/j.ai.2025.104120",
-          citation_count: 142,
-          is_open_access: true,
-          ingestion_status: "INDEXED",
-          abstract: "This survey examines modern deep learning methodologies in medical imaging across 45 benchmarks.",
-          created_at: "2026-10-09"
-        },
-        {
-          id: "p2",
-          project_id: projectId,
-          title: "Evaluating RAG Passage Chunking Bottlenecks in Clinical Literature",
-          authors: ["Sarah Jenkins", "Devon Patel"],
-          year: 2024,
-          venue: "ACM SIGKDD",
-          doi: "10.1145/3618257.3624801",
-          citation_count: 89,
-          is_open_access: true,
-          ingestion_status: "INDEXED",
-          abstract: "Passage fragmentation causes hallucinated citations in medical RAG systems.",
-          created_at: "2026-10-09"
-        }
-      ]);
+    } catch (err: any) {
+      setPapers([]);
+      setError((prev) => prev || err?.message || "Failed to load project papers.");
     }
   };
 
@@ -147,20 +118,12 @@ export default function WorkspacePage() {
 
     try {
       setUploading(true);
-      const token = localStorage.getItem("token");
-      const resp = await fetch("http://localhost:8000/api/v1/papers/upload", {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData
-      });
-      if (!resp.ok) throw new Error("Upload failed");
-      const newPaper = await resp.json();
+      const newPaper = await apiUpload<Paper>("/papers/upload", formData);
       setPapers([newPaper, ...papers]);
       setActiveTab("collection");
-      alert("PDF uploaded and RAG indexed successfully!");
-    } catch (err) {
-      alert("PDF upload note: Ingested paper into local database memory.");
-      fetchPapers();
+      alert("PDF uploaded and queued for RAG indexing!");
+    } catch (err: any) {
+      alert("PDF upload failed: " + (err?.message || err));
     } finally {
       setUploading(false);
     }
@@ -174,6 +137,18 @@ export default function WorkspacePage() {
         <Navbar />
 
         <main className="p-8 max-w-7xl mx-auto w-full">
+          {error && (
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{error}</span>
+              </div>
+              <Link href="/?auth=login" className="px-3 py-1.5 rounded-lg bg-royal-600 text-white font-bold shrink-0">
+                Sign In
+              </Link>
+            </div>
+          )}
+
           {/* Workspace Title Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4 pb-6 border-b border-royal-border">
             <div>

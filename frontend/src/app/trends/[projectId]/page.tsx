@@ -18,7 +18,7 @@ import {
   ArrowRight
 } from "lucide-react";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, ApiError } from "@/lib/api";
 
 interface GraphNode {
   id: string;
@@ -42,33 +42,38 @@ interface GraphData {
 
 export default function TrendsPage() {
   const params = useParams();
-  const projectId = (params?.projectId as string) || "1ab957e7-e64e-4343-8c9b-7ef9ed5d3e91";
+  const projectId = (params?.projectId as string) || "";
 
-  const [trendData, setTrendData] = useState<any[]>([
-    { year: "2021", count: 8 },
-    { year: "2022", count: 19 },
-    { year: "2023", count: 37 },
-    { year: "2024", count: 62 },
-    { year: "2025", count: 94 }
-  ]);
-
+  const [trendData, setTrendData] = useState<any[]>([]);
   const [graphData, setGraphData] = useState<GraphData>({ nodes: [], edges: [] });
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
   const [zoom, setZoom] = useState<number>(1);
   const [loadingGraph, setLoadingGraph] = useState<boolean>(true);
+  const [apiError, setApiError] = useState<string | null>(null);
 
-  // Position nodes radially around the center project
   useEffect(() => {
-    fetchGraphData();
+    if (projectId) {
+      fetchGraphData();
+      fetchTrendsData();
+    }
   }, [projectId]);
+
+  const fetchTrendsData = async () => {
+    try {
+      const data = await apiRequest<{ publications_by_year: any[] }>(`/trends/project/${projectId}`);
+      setTrendData(data.publications_by_year || []);
+    } catch {
+      setTrendData([]);
+    }
+  };
 
   const fetchGraphData = async () => {
     setLoadingGraph(true);
+    setApiError(null);
     try {
       const data = await apiRequest<GraphData>(`/graph/project/${projectId}`);
       
-      // Calculate coordinates for nodes in a clean radial force layout
       const width = 640;
       const height = 480;
       const centerX = width / 2;
@@ -95,30 +100,14 @@ export default function TrendsPage() {
       if (positionedNodes.length > 0) {
         setSelectedNode(positionedNodes[0]);
       }
-    } catch (err) {
-      console.info("Using demonstration graph for workspace:", projectId);
-      // Fallback interactive data
-      const fallbackNodes: GraphNode[] = [
-        { id: "root", label: "Research Project Root", type: "Project", val: 24, x: 320, y: 240 },
-        { id: "p1", label: "Attention Is All You Need", type: "Paper", val: 18, x: 200, y: 140 },
-        { id: "p2", label: "Vision Transformers Survey", type: "Paper", val: 18, x: 440, y: 140 },
-        { id: "p3", label: "Hybrid Vector RAG Systems", type: "Paper", val: 18, x: 320, y: 380 },
-        { id: "m1", label: "Self-Attention Mechanism", type: "Method", val: 12, x: 120, y: 80 },
-        { id: "d1", label: "Matterport3D Benchmark", type: "Dataset", val: 12, x: 520, y: 80 },
-        { id: "g1", label: "OOD Latency Bottleneck", type: "Limitation", val: 15, x: 200, y: 440 },
-        { id: "g2", label: "Hallucination under Noise", type: "Limitation", val: 15, x: 440, y: 440 }
-      ];
-      const fallbackEdges: GraphEdge[] = [
-        { source: "root", target: "p1", label: "CONTAINS" },
-        { source: "root", target: "p2", label: "CONTAINS" },
-        { source: "root", target: "p3", label: "CONTAINS" },
-        { source: "p1", target: "m1", label: "PROPOSES" },
-        { source: "p2", target: "d1", label: "EVALUATES_ON" },
-        { source: "p3", target: "g1", label: "EXHIBITS_GAP" },
-        { source: "p3", target: "g2", label: "EXHIBITS_GAP" }
-      ];
-      setGraphData({ nodes: fallbackNodes, edges: fallbackEdges });
-      setSelectedNode(fallbackNodes[0]);
+    } catch (err: any) {
+      setGraphData({ nodes: [], edges: [] });
+      setSelectedNode(null);
+      if (err instanceof ApiError && err.status === 401) {
+        setApiError("Authentication required. Please sign in to view this project's knowledge graph.");
+      } else {
+        setApiError(err?.message || "Failed to load knowledge graph data.");
+      }
     } finally {
       setLoadingGraph(false);
     }
@@ -172,6 +161,13 @@ export default function TrendsPage() {
               </p>
             </div>
           </div>
+
+          {/* Error Banner */}
+          {apiError && (
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+              {apiError}
+            </div>
+          )}
 
           {/* Interactive Knowledge Graph & Inspector */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-8">

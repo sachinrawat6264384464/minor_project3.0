@@ -16,109 +16,63 @@ import {
   TrendingUp,
   RefreshCw
 } from "lucide-react";
-import { apiRequest } from "@/lib/api";
-import { GapAnalysis, CandidateGap } from "@/types";
+import { apiRequest, ApiError } from "@/lib/api";
+import { GapAnalysis } from "@/types";
 
 export default function ResearchGapPage() {
   const params = useParams();
   const projectId = params?.projectId as string;
 
   const [analysis, setAnalysis] = useState<GapAnalysis | null>(null);
+  const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [activeEvidenceTab, setActiveEvidenceTab] = useState<Record<string, "supporting" | "counter">>({});
 
   useEffect(() => {
-    fetchGapAnalysis();
+    if (projectId) {
+      fetchGapAnalysis();
+    }
   }, [projectId]);
 
   const fetchGapAnalysis = async () => {
     try {
+      setLoading(true);
+      setError(null);
       const data = await apiRequest<GapAnalysis[]>(`/research-gaps/project/${projectId}`);
       if (data && data.length > 0) {
         setAnalysis(data[0]);
       } else {
-        setAnalysis(getFallbackAnalysis());
+        setAnalysis(null);
       }
-    } catch (err) {
-      setAnalysis(getFallbackAnalysis());
+    } catch (err: any) {
+      setAnalysis(null);
+      if (err instanceof ApiError && err.status === 401) {
+        setError("Authentication required. Please sign in to view or run research gap analyses.");
+      } else {
+        setError(err?.message || "Failed to load research gap analyses.");
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleStartAnalysis = async () => {
     try {
       setRunning(true);
+      setError(null);
       const res = await apiRequest<GapAnalysis>("/research-gaps/analyze", {
         method: "POST",
-        body: JSON.stringify({ project_id: projectId, topic: "Medical Imaging RAG" })
+        body: JSON.stringify({ project_id: projectId, topic: "Research Gap Analysis" })
       });
       setAnalysis(res);
       setTimeout(() => fetchGapAnalysis(), 2000);
-    } catch (err) {
-      setAnalysis(getFallbackAnalysis());
+    } catch (err: any) {
+      setError(err?.message || "Failed to start research gap analysis.");
     } finally {
       setRunning(false);
     }
   };
-
-  const getFallbackAnalysis = (): GapAnalysis => ({
-    id: "gap-1",
-    project_id: projectId,
-    topic: "Vision Transformers & RAG Chunking Bottlenecks",
-    status: "COMPLETED",
-    progress: 1.0,
-    summary: "Analyzed 8 project papers. Identified 3 evidence-backed candidate research gaps with counter-evidence checks.",
-    created_at: new Date().toISOString(),
-    candidate_gaps: [
-      {
-        id: "cg-1",
-        title: "Limited Evaluation of Vision Transformers Under Adversarial Noise & Out-of-Distribution Shift",
-        category: "Generalization Weakness",
-        description: "While papers evaluate efficiency on clean benchmark datasets, there is a lack of empirical validation under real-world clinical noise and sensor calibration variations.",
-        confidence_score: 0.88,
-        evidence_strength: "HIGH",
-        potential_question: "How do modern Vision Transformers maintain calibration under severe distribution shift?",
-        suggested_experiment: "Evaluate baseline models against ImageNet-C benchmarks with 5-fold cross validation.",
-        evidence_items: [
-          {
-            id: "ev-1",
-            paper_title: "Advancements in Vision Transformers for Medical Image Segmentation",
-            page_number: "7",
-            excerpt: "Experiments were restricted to clean, pre-processed laboratory datasets without synthetic perturbations.",
-            evidence_type: "SUPPORTING",
-            is_explicit: "EXPLICIT"
-          },
-          {
-            id: "ev-2",
-            paper_title: "Evaluating RAG Passage Chunking Bottlenecks in Clinical Literature",
-            page_number: "12",
-            excerpt: "We recommend future investigations test noisy sensor inputs in industrial deployments.",
-            evidence_type: "SUPPORTING",
-            is_explicit: "EXPLICIT"
-          }
-        ]
-      },
-      {
-        id: "cg-2",
-        title: "Inadequate Baseline Comparisons Against Parameter-Efficient Fine-Tuning (LoRA / QLoRA)",
-        category: "Baseline Gap",
-        description: "Current literature compares proposed architectures only against full fine-tuning, omitting state-of-the-art PEFT techniques in latency and VRAM throughput benchmarks.",
-        confidence_score: 0.82,
-        evidence_strength: "HIGH",
-        potential_question: "Does the proposed technique provide statistically significant gains over quantized LoRA adapters?",
-        suggested_experiment: "Perform ablation studies comparing memory throughput (GB RAM) and training latency against rank-8 LoRA baselines.",
-        evidence_items: [
-          {
-            id: "ev-3",
-            paper_title: "Advancements in Vision Transformers for Medical Image Segmentation",
-            page_number: "4",
-            excerpt: "Baselines include standard ResNet-50 and unquantized Transformer architectures.",
-            evidence_type: "SUPPORTING",
-            is_explicit: "INFERRED"
-          }
-        ]
-      }
-    ]
-  });
 
   return (
     <div className="flex min-h-screen bg-canvas">
@@ -149,6 +103,21 @@ export default function ResearchGapPage() {
               {running ? "Running 9-Stage Analysis..." : "Run Research Gap Analysis"}
             </button>
           </div>
+
+          {/* Error or Empty State */}
+          {error && (
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {!loading && !error && !analysis && (
+            <div className="glass-royal-card p-10 rounded-2xl text-center">
+              <p className="text-sm font-bold text-slate-900 mb-1">No Gap Analysis Available Yet</p>
+              <p className="text-xs text-slate-500">Click "Run Research Gap Analysis" above to analyze this project workspace.</p>
+            </div>
+          )}
 
           {/* Candidate Gaps List */}
           <div className="space-y-6">

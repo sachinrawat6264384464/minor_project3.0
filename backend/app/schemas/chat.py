@@ -17,6 +17,7 @@ class ChatRequest(BaseModel):
     conversation_id: Optional[str] = None
     paper_ids: Optional[List[str]] = None  # Specific paper filter
     strategy: Optional[str] = "hybrid"  # dense, bm25, hybrid, graph, iterative
+    provider: Optional[str] = None  # Per-request LLM provider override
 
 class MessageResponse(BaseModel):
     id: str

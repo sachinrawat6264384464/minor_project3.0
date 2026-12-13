@@ -11,7 +11,7 @@ from app.models.paper import Paper
 from app.models.chunk import DocumentChunk
 from app.rag.embeddings import embedding_service
 from app.services.llm_service import llm_service
-from app.api.routes.auth import get_current_user
+from app.api.routes.auth import get_current_user, verify_project_ownership
 
 router = APIRouter()
 
@@ -44,9 +44,7 @@ async def check_thesis_novelty(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == req.project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    project = verify_project_ownership(db, req.project_id, current_user)
 
     proposal_text = f"{req.proposed_title}. {req.proposed_abstract}"
     if req.proposed_methodology:

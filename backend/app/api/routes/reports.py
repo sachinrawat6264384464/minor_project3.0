@@ -6,7 +6,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.models.report import Report
 from app.services.report_service import report_service
-from app.api.routes.auth import get_current_user
+from app.api.routes.auth import get_current_user, verify_project_ownership
 
 router = APIRouter()
 
@@ -21,6 +21,7 @@ def generate_report(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    verify_project_ownership(db, req.project_id, current_user)
     report = report_service.generate_report(
         db=db,
         project_id=req.project_id,
@@ -35,6 +36,7 @@ def get_project_reports(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    verify_project_ownership(db, project_id, current_user)
     return db.query(Report).filter(Report.project_id == project_id).all()
 
 @router.get("/{report_id}")
@@ -46,6 +48,7 @@ def get_report(
     report = db.query(Report).filter(Report.id == report_id).first()
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
+    verify_project_ownership(db, report.project_id, current_user)
     return report
 
 @router.get("/{report_id}/download")
@@ -58,6 +61,7 @@ def download_report(
     report = db.query(Report).filter(Report.id == report_id).first()
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
+    verify_project_ownership(db, report.project_id, current_user)
 
     filename = f"{report.title.replace(' ', '_')}.md"
     return Response(
@@ -73,16 +77,13 @@ def get_project_latex_package(
     current_user: User = Depends(get_current_user)
 ):
     """Generate complete IEEE LaTeX .tex manuscript and .bib bibliography."""
-    from app.models.project import Project
     from app.models.paper import Paper
     from app.models.gap import ResearchGapAnalysis, CandidateGap
     from app.services.latex_exporter import latex_exporter
 
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    project = verify_project_ownership(db, project_id, current_user)
 
-    papers = db.query(Paper).filter(Paper.project_id == project_id).all()
+    papers = db.query(Paper).filter(Paper.project_id == project.id).all()
     papers_data = [
         {
             "id": p.id,
@@ -97,7 +98,9 @@ def get_project_latex_package(
         for p in papers
     ]
 
-    analysis = db.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.project_id == project_id).order_by(ResearchGapAnalysis.created_at.desc()).first()
+    analysis = db.query(ResearchGapAnalysis).filter(
+        ResearchGapAnalysis.project_id == project.id
+    ).order_by(ResearchGapAnalysis.created_at.desc()).first()
     gaps_data = []
     if analysis:
         c_gaps = db.query(CandidateGap).filter(CandidateGap.analysis_id == analysis.id).all()
@@ -113,7 +116,6 @@ def get_project_latex_package(
             for g in c_gaps
         ]
 
-    # Generate manuscript and bibliography
     tex_content = latex_exporter.generate_latex_manuscript(
         project_title=project.title,
         topic=project.description or project.title,
@@ -123,7 +125,7 @@ def get_project_latex_package(
     bib_content = latex_exporter.generate_bibtex_corpus(papers_data)
 
     return {
-        "project_id": project_id,
+        "project_id": project.id,
         "title": project.title,
         "paper_count": len(papers_data),
         "gap_count": len(gaps_data),
@@ -138,22 +140,34 @@ def download_latex_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    from app.models.project import Project
     from app.models.paper import Paper
     from app.models.gap import ResearchGapAnalysis, CandidateGap
     from app.services.latex_exporter import latex_exporter
 
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    project = verify_project_ownership(db, project_id, current_user)
 
-    papers = db.query(Paper).filter(Paper.project_id == project_id).all()
-    papers_data = [{"id": p.id, "title": p.title, "authors": p.authors, "year": p.year, "citation_count": p.citation_count} for p in papers]
-    analysis = db.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.project_id == project_id).order_by(ResearchGapAnalysis.created_at.desc()).first()
+    papers = db.query(Paper).filter(Paper.project_id == project.id).all()
+    papers_data = [
+        {"id": p.id, "title": p.title, "authors": p.authors, "year": p.year, "citation_count": p.citation_count}
+        for p in papers
+    ]
+    analysis = db.query(ResearchGapAnalysis).filter(
+        ResearchGapAnalysis.project_id == project.id
+    ).order_by(ResearchGapAnalysis.created_at.desc()).first()
     gaps_data = []
     if analysis:
         c_gaps = db.query(CandidateGap).filter(CandidateGap.analysis_id == analysis.id).all()
-        gaps_data = [{"title": g.title, "category": g.category, "description": g.description, "confidence_score": g.confidence_score, "potential_question": g.potential_question, "suggested_experiment": g.suggested_experiment} for g in c_gaps]
+        gaps_data = [
+            {
+                "title": g.title,
+                "category": g.category,
+                "description": g.description,
+                "confidence_score": g.confidence_score,
+                "potential_question": g.potential_question,
+                "suggested_experiment": g.suggested_experiment
+            }
+            for g in c_gaps
+        ]
 
     tex_content = latex_exporter.generate_latex_manuscript(project.title, project.description or project.title, papers_data, gaps_data)
     filename = f"{project.title.lower().replace(' ', '_')}_manuscript.tex"
@@ -171,16 +185,15 @@ async def generate_podcast_overview(
     current_user: User = Depends(get_current_user)
 ):
     """Generate NotebookLM-style 2-person academic dialogue (Dr. Alex & Dr. Taylor)."""
-    from app.models.project import Project
     from app.models.paper import Paper
     from app.models.gap import ResearchGapAnalysis, CandidateGap
 
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    project = verify_project_ownership(db, project_id, current_user)
 
-    papers = db.query(Paper).filter(Paper.project_id == project_id).all()
-    analysis = db.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.project_id == project_id).order_by(ResearchGapAnalysis.created_at.desc()).first()
+    papers = db.query(Paper).filter(Paper.project_id == project.id).all()
+    analysis = db.query(ResearchGapAnalysis).filter(
+        ResearchGapAnalysis.project_id == project.id
+    ).order_by(ResearchGapAnalysis.created_at.desc()).first()
     top_gap = "Cross-domain evaluation robustness"
     if analysis:
         c_gap = db.query(CandidateGap).filter(CandidateGap.analysis_id == analysis.id).first()
@@ -194,7 +207,7 @@ async def generate_podcast_overview(
             "speaker": "Dr. Alex",
             "role": "Host / Methodologist",
             "gender": "male",
-            "text": f"Welcome back to the Academic Synthesis podcast. Today we are doing a deep dive into {project.title}. Alex, what stood out to you right away across these {len(papers)} papers?"
+            "text": f"Welcome back to the Academic Synthesis podcast. Today we are doing a deep dive into {project.title}. What stood out to you right away across these {len(papers)} papers?"
         },
         {
             "speaker": "Dr. Taylor",
@@ -212,13 +225,13 @@ async def generate_podcast_overview(
             "speaker": "Dr. Taylor",
             "role": "Critic / Gap Analyst",
             "gender": "female",
-            "text": f"Exactly! Several authors noted that testing was restricted to homogeneous benchmark splits. When you introduce real-world distribution shift, accuracy degrades significantly."
+            "text": "Exactly! Several authors noted that testing was restricted to homogeneous benchmark splits. When you introduce real-world distribution shift, accuracy degrades significantly."
         },
         {
             "speaker": "Dr. Alex",
             "role": "Host / Methodologist",
             "gender": "male",
-            "text": f"That represents an extraordinary opportunity for any researcher writing a thesis or paper right now. Solving this specific bottleneck with counter-evidence validation is where the next breakthrough lies."
+            "text": "That represents an extraordinary opportunity for any researcher writing a thesis or paper right now. Solving this specific bottleneck with counter-evidence validation is where the next breakthrough lies."
         },
         {
             "speaker": "Dr. Taylor",
@@ -229,9 +242,8 @@ async def generate_podcast_overview(
     ]
 
     return {
-        "project_id": project_id,
+        "project_id": project.id,
         "title": f"Audio Deep Dive: {project.title}",
         "speakers": ["Dr. Alex", "Dr. Taylor"],
         "dialogue": dialogue
     }
-

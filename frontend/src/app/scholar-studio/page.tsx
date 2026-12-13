@@ -27,7 +27,7 @@ import {
   AlertCircle,
   Code2
 } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, apiUpload, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -56,6 +56,7 @@ export default function ScholarStudioPage() {
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+  const [apiError, setApiError] = useState<string | null>(null);
   const [researchIntent, setResearchIntent] = useState("");
   const [source, setSource] = useState("serpapi"); // "serpapi" = Google Scholar via SerpAPI
   const [openAccessOnly, setOpenAccessOnly] = useState(false);
@@ -78,26 +79,22 @@ export default function ScholarStudioPage() {
 
   const fetchProjects = async () => {
     try {
+      setApiError(null);
       const data = await apiRequest<Project[]>("/projects");
       setProjects(data);
       if (data.length > 0) {
         setSelectedProjectId(data[0].id);
+      } else {
+        setSelectedProjectId("");
       }
-    } catch (err) {
-      // Demo project fallback
-      const demo: Project[] = [
-        {
-          id: "demo-proj-1",
-          title: "Medical Imaging & Deep Transformers",
-          research_topic: "Medical Diagnostics",
-          user_id: "u1",
-          paper_count: 5,
-          created_at: "2026-10-10",
-          updated_at: "2026-10-10"
-        }
-      ];
-      setProjects(demo);
-      setSelectedProjectId(demo[0].id);
+    } catch (err: any) {
+      setProjects([]);
+      setSelectedProjectId("");
+      if (err instanceof ApiError && err.status === 401) {
+        setApiError("Authentication required. Please sign in to load your workspaces and index papers.");
+      } else {
+        setApiError(err?.message || "Failed to fetch project workspaces.");
+      }
     }
   };
 
@@ -167,13 +164,7 @@ export default function ScholarStudioPage() {
       formData.append("project_id", selectedProjectId);
       formData.append("file", file);
 
-      const resp = await fetch("http://localhost:8000/api/v1/papers/upload", {
-        method: "POST",
-        body: formData
-      });
-
-      if (!resp.ok) throw new Error("PDF upload failed");
-      const savedPaper = await resp.json();
+      const savedPaper = await apiUpload<any>("/papers/upload", formData);
 
       // Add uploaded PDF paper directly to the staging list as selected
       setPapers((prev) => [
@@ -298,15 +289,31 @@ export default function ScholarStudioPage() {
                   onChange={(e) => setSelectedProjectId(e.target.value)}
                   className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
                 >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title}
-                    </option>
-                  ))}
+                  {projects.length === 0 ? (
+                    <option value="">No workspace loaded</option>
+                  ) : (
+                    projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
             </div>
           </div>
+
+          {apiError && (
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{apiError}</span>
+              </div>
+              <Link href="/?auth=login" className="px-3 py-1.5 rounded-lg bg-royal-600 text-white font-bold shrink-0">
+                Sign In
+              </Link>
+            </div>
+          )}
 
           {/* Sourcing Input Bar */}
           <div className="bg-white p-6 rounded-2xl border border-royal-border shadow-card mb-8">

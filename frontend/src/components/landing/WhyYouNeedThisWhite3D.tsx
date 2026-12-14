@@ -274,7 +274,7 @@ export default function WhyYouNeedThisWhite3D() {
 
           <p className="mt-3 sm:mt-4 text-xs sm:text-base text-slate-600 font-medium max-w-3xl mx-auto leading-relaxed">
             Har saal hazaron research papers sirf isliye reject ho jaate hain kyunki unka literature review purana hota hai ya unhone aisi problem pick kar li hoti hai jo pehle hi solve ho chuki hai. <br className="hidden sm:inline" />
-            <strong className="text-slate-900 font-bold">ResearchGap.ai</strong> aapke 3 mahine ke hardwork ko 100% verified, peer-review proof aur novel banata hai.
+            <strong className="text-slate-900 font-bold">ResearchLens.ai</strong> aapke 3 mahine ke hardwork ko 100% verified, peer-review proof aur novel banata hai.
           </p>
         </div>
 
@@ -477,7 +477,7 @@ export default function WhyYouNeedThisWhite3D() {
               The Clear Difference
             </span>
             <h3 className="text-xl sm:text-2xl font-black text-slate-900 uppercase">
-              Old Manual Struggle vs. ResearchGap.ai
+              Old Manual Struggle vs. ResearchLens.ai
             </h3>
           </div>
 
@@ -487,7 +487,7 @@ export default function WhyYouNeedThisWhite3D() {
             <div className="space-y-2.5 pr-0 md:pr-4">
               <div className="flex items-center gap-2 text-rose-600 font-bold text-xs sm:text-sm uppercase font-mono mb-3">
                 <XCircle className="w-4 h-4 shrink-0" />
-                Without ResearchGap.ai (Purana Tarika)
+                Without ResearchLens.ai (Purana Tarika)
               </div>
 
               {comparisonData.map((item, idx) => (
@@ -511,7 +511,7 @@ export default function WhyYouNeedThisWhite3D() {
             <div className="space-y-2.5 pt-4 md:pt-0 pl-0 md:pl-6">
               <div className="flex items-center gap-2 text-emerald-600 font-bold text-xs sm:text-sm uppercase font-mono mb-3">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                With ResearchGap.ai (Smart & Automated)
+                With ResearchLens.ai (Smart & Automated)
               </div>
 
               {comparisonData.map((item, idx) => (

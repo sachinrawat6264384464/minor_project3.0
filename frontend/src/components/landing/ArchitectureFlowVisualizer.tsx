@@ -323,7 +323,7 @@ export default function ArchitectureFlowVisualizer() {
                   {/* Bottom Card Footer Bar */}
                   <div className="mt-5 pt-3.5 border-t border-white/15 flex items-center justify-between text-[10px] font-mono text-slate-300">
                     <span className="text-slate-400">
-                      ResearchGap.ai Autonomous Pipeline
+                      ResearchLens.ai Autonomous Pipeline
                     </span>
                     <span className="text-white font-bold flex items-center gap-1">
                       Stage 0{stage.id} Verified ✓

@@ -1,6 +1,6 @@
 # 06 — Database Schema & Data Models
 
-ResearchGap.ai runs on **Neon Serverless PostgreSQL** (with `pgvector` and English Full-Text Search GIN indexes) in production/integration setups and supports **SQLite** transparently via SQLAlchemy `Base.metadata` and JSON/JSONB dialect variants.
+ResearchLens.ai runs on **Neon Serverless PostgreSQL** (with `pgvector` and English Full-Text Search GIN indexes) in production/integration setups and supports **SQLite** transparently via SQLAlchemy `Base.metadata` and JSON/JSONB dialect variants.
 
 ---
 

@@ -1,8 +1,8 @@
-# ResearchGap.ai — Executive Summary
+# ResearchLens.ai — Executive Summary
 
 ## 1. Product Purpose
 
-**ResearchGap.ai** (`AI Research Paper & Research Gap Finder`) is a multi-tenant web platform designed to help students, scholars, and R&D teams organize academic literature into isolated project workspaces, search external scholarly repositories, ask grounded questions over uploaded PDFs, and automatically extract verified, page-cited research metadata across 9 core dimensions.
+**ResearchLens.ai** (`ResearchLens.ai (AI Research Intelligence Platform)`) is a multi-tenant web platform designed to help students, scholars, and R&D teams organize academic literature into isolated project workspaces, search external scholarly repositories, ask grounded questions over uploaded PDFs, and automatically extract verified, page-cited research metadata across 9 core dimensions.
 
 ---
 
@@ -30,4 +30,4 @@ While the ingestion, Hybrid RAG, security, and 9-field structured extraction cor
 
 ## 4. Technical Differentiation & Next Priorities
 
-Unlike generic PDF chat tools, ResearchGap.ai enforces **section-aware chunk provenance**, **SQL-native Hybrid RRF (`pgvector` + GIN FTS)**, **deterministic evidence validation against persisted chunks**, and **multi-provider LLM sovereignty (`OpenAI`, `Gemini`, `Groq`, `Ollama`)** inside a strict user-owned database. The highest-leverage next step (Phase 2) is wiring `ResearchGapEngine` and `/compare` directly to persisted Phase 1 `PaperAnalysis` outputs to replace all remaining mock generators with real evidence-grounded cross-paper synthesis.
+Unlike generic PDF chat tools, ResearchLens.ai enforces **section-aware chunk provenance**, **SQL-native Hybrid RRF (`pgvector` + GIN FTS)**, **deterministic evidence validation against persisted chunks**, and **multi-provider LLM sovereignty (`OpenAI`, `Gemini`, `Groq`, `Ollama`)** inside a strict user-owned database. The highest-leverage next step (Phase 2) is wiring `ResearchGapEngine` and `/compare` directly to persisted Phase 1 `PaperAnalysis` outputs to replace all remaining mock generators with real evidence-grounded cross-paper synthesis.

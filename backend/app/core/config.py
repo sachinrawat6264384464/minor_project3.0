@@ -24,7 +24,7 @@ _INSECURE_PLACEHOLDER_KEYS = {
 }
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "AI Research Paper & Research Gap Finder"
+    PROJECT_NAME: str = "ResearchLens.ai"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"  # "development" | "staging" | "production"

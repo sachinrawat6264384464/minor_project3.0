@@ -111,7 +111,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
             AI
           </div>
           <div>
-            <h1 className="font-extrabold text-white text-base leading-tight tracking-tight">ResearchGap</h1>
+            <h1 className="font-extrabold text-white text-base leading-tight tracking-tight">ResearchLens.ai</h1>
             <p className="text-[11px] text-royal-400 font-semibold uppercase tracking-wider">AI Platform</p>
           </div>
         </Link>

@@ -2,7 +2,7 @@
 
 ## 1. Architectural Overview
 
-ResearchGap.ai follows a decoupled two-tier web architecture (**Next.js 15 App Router** frontend + **FastAPI** asynchronous Python backend) backed by **Neon Serverless PostgreSQL (`pgvector` + FTS GIN)** in production or **SQLite** in isolated local/test runs, plus multi-provider LLM connectors (`OpenAI`, `Gemini`, `Groq`, `Ollama`).
+ResearchLens.ai follows a decoupled two-tier web architecture (**Next.js 15 App Router** frontend + **FastAPI** asynchronous Python backend) backed by **Neon Serverless PostgreSQL (`pgvector` + FTS GIN)** in production or **SQLite** in isolated local/test runs, plus multi-provider LLM connectors (`OpenAI`, `Gemini`, `Groq`, `Ollama`).
 
 ```mermaid
 flowchart TB

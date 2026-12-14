@@ -146,7 +146,7 @@ export default function FloatingRAGBot() {
       setIsOpen(true);
       const mode = e.detail?.mode || "login";
       if (mode === "login") {
-        addBotMessage("🔑 **Sign In to ResearchGap.ai**\n\nPlease enter your registered **Username or Email Address**:");
+        addBotMessage("🔑 **Sign In to ResearchLens.ai**\n\nPlease enter your registered **Username or Email Address**:");
         setAuthStep("awaiting_login_id");
       } else if (mode === "register") {
         addBotMessage("✨ **Create Candidate Account**\n\nLet's get you set up! What is your **Email Address**?");

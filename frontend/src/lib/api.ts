@@ -11,7 +11,10 @@ export class ApiError extends Error {
 
 function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-  const headers: Record<string, string> = { ...extraHeaders };
+  const headers: Record<string, string> = {
+    "ngrok-skip-browser-warning": "true",
+    ...extraHeaders,
+  };
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }

@@ -1,4 +1,4 @@
-# System Architecture: AI Research Paper & Research Gap Finder
+# System Architecture: ResearchLens.ai (AI Research Intelligence Platform)
 
 An enterprise-grade, end-to-end AI platform designed for PhD scholars, academics, and research teams to discover academic papers, ingest PDFs with section-aware RAG indexing, conduct grounded Q&A with verifiable page-level citations, compare papers side-by-side, and analyze novel research gaps with counter-evidence validation.
 

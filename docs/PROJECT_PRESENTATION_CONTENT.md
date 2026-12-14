@@ -1,11 +1,11 @@
-# ResearchGap.ai — Presentation & Stakeholder Slide Deck Content
+# ResearchLens.ai — Presentation & Stakeholder Slide Deck Content
 
 Use this presentation-ready outline for project defenses, mentor reviews, and architecture walkthroughs. Every statement distinguishes verified current capabilities from planned Phase 2+ milestones.
 
 ---
 
 ## Slide 1 — Title & Vision
-- **Title:** ResearchGap.ai — Evidence-Grounded Academic Research & Hybrid RAG Platform
+- **Title:** ResearchLens.ai — Evidence-Grounded Academic Research & Hybrid RAG Platform
 - **Tagline:** From Unstructured Research PDFs to Verifiable Structured Evidence
 - **Core Stack:** Next.js 15 • React 19 • FastAPI • Neon PostgreSQL (`pgvector` + GIN FTS) • `BAAI/bge-small-en-v1.5` • PyMuPDF
 

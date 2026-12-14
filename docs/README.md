@@ -1,6 +1,6 @@
-# ResearchGap.ai — Technical & Product Documentation
+# ResearchLens.ai — Technical & Product Documentation
 
-Welcome to the official documentation package for **ResearchGap.ai** (`AI Research Paper & Research Gap Finder`). Every technical claim, API route, database table, and feature status in this directory was verified directly against the repository source code.
+Welcome to the official documentation package for **ResearchLens.ai** (`ResearchLens.ai (AI Research Intelligence Platform)`). Every technical claim, API route, database table, and feature status in this directory was verified directly against the repository source code.
 
 ---
 

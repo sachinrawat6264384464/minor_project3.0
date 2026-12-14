@@ -59,7 +59,7 @@ pip install -r requirements.txt
 Copy `backend/.env.example` to `backend/.env` and replace all placeholders with your own non-secret values or private keys:
 
 ```env
-PROJECT_NAME="AI Research Paper & Research Gap Finder"
+PROJECT_NAME="ResearchLens.ai (AI Research Intelligence Platform)"
 VERSION="1.0.0"
 API_V1_STR="/api/v1"
 ENVIRONMENT="development"

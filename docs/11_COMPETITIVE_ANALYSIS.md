@@ -1,12 +1,12 @@
 # 11 — Competitive Analysis & Differentiation
 
-This analysis compares **ResearchGap.ai** as verified in the actual repository against established academic AI platforms using their documented official capabilities. Every distinction separates **currently implemented** capabilities from **mocked/planned** ones.
+This analysis compares **ResearchLens.ai** as verified in the actual repository against established academic AI platforms using their documented official capabilities. Every distinction separates **currently implemented** capabilities from **mocked/planned** ones.
 
 ---
 
 ## 1. Platform Comparison Matrix
 
-| Capability | ResearchGap.ai *(Verified Repo Status)* | Elicit | SciSpace | Consensus | ResearchRabbit | ChatPDF | NotebookLM |
+| Capability | ResearchLens.ai *(Verified Repo Status)* | Elicit | SciSpace | Consensus | ResearchRabbit | ChatPDF | NotebookLM |
 |---|---|---|---|---|---|---|---|
 | **Academic Paper Search / Discovery** | `IMPLEMENTED` (OpenAlex, Semantic Scholar, HF Papers, SerpAPI, Scopus + fallback) | Yes (138M+ papers & ClinicalTrials) | Yes (natural-language index) | Yes (400M+ papers + Consensus Meter) | Yes (Seed-paper citation chaining) | No (upload-first) | Web/URL/Drive source import |
 | **PDF Upload & Full-Text Parsing** | `IMPLEMENTED` (`PyMuPDF` dict layout parser; no OCR) | Yes (BYOData + tables/figures) | Yes | Yes (upload & library chat) | Seed onboarding only (bulk via `.bib`/`.ris`) | Yes (incl. OCR) | Yes (PDF, Docs, web, YouTube, audio) |
@@ -40,7 +40,7 @@ This analysis compares **ResearchGap.ai** as verified in the actual repository a
 
 ## 3. Our Verified Architectural Differentiation
 
-Where ResearchGap.ai genuinely differs based on verified repository code:
+Where ResearchLens.ai genuinely differs based on verified repository code:
 
 1. **Deterministic Anti-Hallucination Evidence Gate (`EvidenceValidator`):** Instead of trusting LLM output or relying purely on prompt instructions, Phase 1 runs deterministic checks verifying every extracted claim's `chunk_id` ownership, PDF `page_number`, normalized verbatim quote match, and numerical consistency against persisted `DocumentChunk` rows before storage.
 2. **Standardized 9-Dimension Research Schema (`PaperExtractionData`):** Specifically models academic study anatomy (`objective`, `problem_statement`, `methodology`, `models_algorithms`, `datasets`, `evaluation_metrics`, `results`, `limitations`, `future_work`) with strict `found | uncertain | not_found` status guarantees and non-destructive analysis versioning.
@@ -53,7 +53,7 @@ Where ResearchGap.ai genuinely differs based on verified repository code:
 ## 4. Where Competitors Are Currently More Mature & What We Must Build
 
 Competitors like **Elicit**, **SciSpace**, **Consensus**, and **NotebookLM** are significantly ahead in:
-- **Table, Figure, and OCR Extraction:** ChatPDF supports OCR for scanned PDFs; Elicit & SciSpace parse complex numerical tables. ResearchGap.ai currently ignores image blocks and lacks OCR.
-- **True Multi-Paper Synthesis & Gap Analysis:** Elicit and Consensus genuinely synthesize across dozens/hundreds of retrieved studies; ResearchGap.ai's `ResearchGapEngine` and `/compare` UI are currently mocked/partial.
-- **Real Citation & Co-Citation Graphing:** ResearchRabbit and Connected Papers provide interactive bibliographic graphs over hundreds of millions of edges; ResearchGap.ai's graph is currently a synthetic placeholder.
+- **Table, Figure, and OCR Extraction:** ChatPDF supports OCR for scanned PDFs; Elicit & SciSpace parse complex numerical tables. ResearchLens.ai currently ignores image blocks and lacks OCR.
+- **True Multi-Paper Synthesis & Gap Analysis:** Elicit and Consensus genuinely synthesize across dozens/hundreds of retrieved studies; ResearchLens.ai's `ResearchGapEngine` and `/compare` UI are currently mocked/partial.
+- **Real Citation & Co-Citation Graphing:** ResearchRabbit and Connected Papers provide interactive bibliographic graphs over hundreds of millions of edges; ResearchLens.ai's graph is currently a synthetic placeholder.
 - **Reference Manager Sync & UI Polish:** Zotero two-way sync, live document-page PDF jump viewers, and polished cross-paper comparison matrices are essential next milestones.

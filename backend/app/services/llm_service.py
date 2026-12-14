@@ -155,7 +155,7 @@ class LLMService:
                 if ollama_res:
                     return {"answer": ollama_res, "provider": "ollama"}
             except Exception as e:
-                print(f"Ollama call error: {e}.")
+                print(f"Ollama call error: {type(e).__name__}: {e}.")
 
         # 5. Deterministic fallback synthesis
         synthesis_lines = [
@@ -397,13 +397,15 @@ class LLMService:
 
     async def _call_ollama(self, system_prompt: str, user_prompt: str) -> Optional[str]:
         """Call local Ollama REST API."""
-        url = f"{self.ollama_base_url}/api/generate"
+        url = f"{self.ollama_base_url.rstrip('/')}/api/generate"
         payload = {
             "model": self.ollama_model,
             "prompt": f"{system_prompt}\n\n{user_prompt}",
-            "stream": False
+            "stream": False,
+            "keep_alive": "15m",
+            "options": {"temperature": 0.2},
         }
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=120.0) as client:
             resp = await client.post(url, json=payload)
             if resp.status_code == 200:
                 data = resp.json()

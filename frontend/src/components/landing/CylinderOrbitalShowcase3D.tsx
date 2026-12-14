@@ -416,7 +416,7 @@ export default function CylinderOrbitalShowcase3D() {
         </h2>
 
         <p className="text-neutral-400 text-xs sm:text-sm md:text-base mt-4 max-w-2xl mx-auto leading-relaxed">
-          Interactive 360° cylindrical architecture stage showcasing the 6 specialized AI & retrieval engines powering ResearchGap.ai. Drag left or right to orbit, hover to pause, or click any module for full specifications.
+          Interactive 360° cylindrical architecture stage showcasing the 6 specialized AI & retrieval engines powering ResearchLens.ai. Drag left or right to orbit, hover to pause, or click any module for full specifications.
         </p>
 
         {/* Quick Navigation Control Bar */}

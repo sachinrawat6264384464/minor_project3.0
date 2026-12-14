@@ -1,6 +1,6 @@
 # 14 — Technical Glossary
 
-Simple, beginner-friendly definitions of key terms and exactly how they apply to **ResearchGap.ai**.
+Simple, beginner-friendly definitions of key terms and exactly how they apply to **ResearchLens.ai**.
 
 - **API (Application Programming Interface):** A structured contract allowing the Next.js frontend to talk to the FastAPI backend over HTTP (`/api/v1/*`) using JSON or file uploads.
 - **Background Task:** Work queued via FastAPI `BackgroundTasks` so slow operations (parsing a 20-page PDF, generating 384-d embeddings, running multi-batch LLM extraction) happen asynchronously after returning an immediate HTTP `200` response.
@@ -8,7 +8,7 @@ Simple, beginner-friendly definitions of key terms and exactly how they apply to
 - **Chunking:** Splitting long documents into small overlapping text windows (`500` words per chunk, `100` words overlap in `pdf_ingestion.py`) so embeddings stay focused and prompts fit within LLM token limits.
 - **Context Window:** The maximum number of tokens (words/subwords) an LLM can read and output in one request. `ResearchExtractionService` bounds each extraction batch to `<= 6` chunks / `<= 12,000` characters so papers do not overflow provider limits.
 - **Dense Retrieval:** Searching by meaning rather than exact words using neural embedding vectors (`BAAI/bge-small-en-v1.5`) compared with cosine distance (`<=>` in `pgvector`).
-- **Embeddings:** Dense lists of numbers (384 floats in ResearchGap.ai) representing the semantic meaning of a passage or question so similar ideas sit close together in vector space.
+- **Embeddings:** Dense lists of numbers (384 floats in ResearchLens.ai) representing the semantic meaning of a passage or question so similar ideas sit close together in vector space.
 - **Evidence Provenance:** Tracing every extracted research fact back to its exact origin—`paper_id`, `chunk_id`, PDF `page_number`, `original_section`, `normalized_section`, and verbatim `quote`—verified by `EvidenceValidator`.
 - **Full-Text Search (FTS):** Built-in PostgreSQL text indexing (`tsvector` + GIN index + `ts_rank_cd`) supporting stemmed keyword and phrase search directly in SQL.
 - **Hybrid Search:** Running both Dense Retrieval (semantic similarity) and Sparse Retrieval (keyword/FTS/BM25 matching) for the same query and combining their results.

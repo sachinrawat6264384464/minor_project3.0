@@ -2,8 +2,8 @@ import "./globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "AI Research Paper & Research Gap Finder",
-  description: "Full-stack AI Platform for academic discovery, PDF RAG indexing, evidence-grounded Q&A, and candidate research gap analysis.",
+  title: "ResearchLens.ai — AI Research Paper & Literature Intelligence Platform",
+  description: "Full-stack AI Platform for academic discovery, PDF RAG indexing, evidence-grounded Q&A, structured research extraction, and literature gap analysis.",
 };
 
 export default function RootLayout({

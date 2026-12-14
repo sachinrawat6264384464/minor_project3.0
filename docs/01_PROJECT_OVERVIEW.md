@@ -1,12 +1,12 @@
 # 01 — Project Overview
 
-## 1. What Is ResearchGap.ai?
+## 1. What Is ResearchLens.ai?
 
 ### Simple Explanation
-**ResearchGap.ai** is an AI-assisted workspace built for students, researchers, and academic teams to collect research papers, upload PDFs, ask questions across their own paper collection, and automatically pull out structured study details (such as objectives, methods, datasets, results, and author-reported limitations) alongside exact page and quote references.
+**ResearchLens.ai** is an AI-assisted workspace built for students, researchers, and academic teams to collect research papers, upload PDFs, ask questions across their own paper collection, and automatically pull out structured study details (such as objectives, methods, datasets, results, and author-reported limitations) alongside exact page and quote references.
 
 ### Professional Technical Definition
-ResearchGap.ai is a multi-tenant, project-scoped **Retrieval-Augmented Generation (RAG)** and **Evidence-Grounded Research Extraction Platform** built with **FastAPI**, **SQLAlchemy**, **PostgreSQL (`pgvector` + PostgreSQL Full-Text Search)**, **PyMuPDF**, **Sentence-Transformers (`BAAI/bge-small-en-v1.5`)**, and **Next.js 15 / React 19**. It combines multi-source academic metadata discovery, layout-aware PDF section segmentation, Hybrid Dense + Sparse Retrieval fused via Reciprocal Rank Fusion (`k=60`), multi-provider LLM abstraction (`OpenAI`, `Gemini`, `Groq`, `Ollama`), and deterministic post-generation citation/evidence validation (`EvidenceValidator`) scoped strictly to authenticated user projects.
+ResearchLens.ai is a multi-tenant, project-scoped **Retrieval-Augmented Generation (RAG)** and **Evidence-Grounded Research Extraction Platform** built with **FastAPI**, **SQLAlchemy**, **PostgreSQL (`pgvector` + PostgreSQL Full-Text Search)**, **PyMuPDF**, **Sentence-Transformers (`BAAI/bge-small-en-v1.5`)**, and **Next.js 15 / React 19**. It combines multi-source academic metadata discovery, layout-aware PDF section segmentation, Hybrid Dense + Sparse Retrieval fused via Reciprocal Rank Fusion (`k=60`), multi-provider LLM abstraction (`OpenAI`, `Gemini`, `Groq`, `Ollama`), and deterministic post-generation citation/evidence validation (`EvidenceValidator`) scoped strictly to authenticated user projects.
 
 ---
 
@@ -73,7 +73,7 @@ Every step below reflects the actual execution flow verified in source code:
 - **Organized, Tenant-Isolated Workflows:** Every uploaded PDF, chunk, extraction version, and chat thread is strictly isolated by `user_id` and `project_id`.
 
 > [!NOTE]
-> ResearchGap.ai is a literature-analysis and evidence-organization assistant. It **does not** guarantee automated discovery of publishable research gaps, true scientific novelty, or peer-review acceptance, and several Phase 2+ synthesis endpoints (Gap Discovery, Knowledge Graph, Podcast Script) currently contain templated/mocked generators documented transparently in [02_PRODUCT_FEATURES.md](./02_PRODUCT_FEATURES.md).
+> ResearchLens.ai is a literature-analysis and evidence-organization assistant. It **does not** guarantee automated discovery of publishable research gaps, true scientific novelty, or peer-review acceptance, and several Phase 2+ synthesis endpoints (Gap Discovery, Knowledge Graph, Podcast Script) currently contain templated/mocked generators documented transparently in [02_PRODUCT_FEATURES.md](./02_PRODUCT_FEATURES.md).
 
 ---
 

@@ -55,7 +55,7 @@ export default function LandingPage() {
             </div>
             <div className="flex items-center gap-2.5">
               <span className="text-base sm:text-lg font-black tracking-tight uppercase font-sans text-white">
-                ResearchGap<span className="text-slate-400">.ai</span>
+                ResearchLens<span className="text-slate-400">.ai</span>
               </span>
               <span className="hidden sm:inline-block px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-widest bg-white/10 text-slate-300 rounded-full">
                 v3.0 Architecture
@@ -176,10 +176,10 @@ export default function LandingPage() {
               </div>
               <div>
                 <span className="text-sm font-black text-white uppercase font-sans tracking-tight block leading-tight">
-                  ResearchGap<span className="text-slate-400">.ai</span>
+                  ResearchLens<span className="text-slate-400">.ai</span>
                 </span>
                 <span className="text-[10px] font-mono text-slate-300 font-semibold tracking-wider uppercase block">
-                  Research Gap Finder
+                  AI Research Intelligence
                 </span>
               </div>
             </div>

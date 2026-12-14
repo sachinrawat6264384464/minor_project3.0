@@ -353,7 +353,7 @@ export default function WhyYouNeedThisPlatform() {
 
           <p className="mt-4 text-xs sm:text-sm md:text-base text-slate-300 max-w-3xl mx-auto leading-relaxed">
             Har saal hazaron research papers sirf isliye reject ho jaate hain kyunki unka literature review purana hota hai ya unhone aisi problem pick kar li hoti hai jo pehle hi solve ho chuki hai. <br className="hidden sm:inline" />
-            <strong className="text-white font-bold">ResearchGap.ai</strong> aapke 3 mahine ke hardwork ko 100% verified, peer-review proof aur novel banata hai.
+            <strong className="text-white font-bold">ResearchLens.ai</strong> aapke 3 mahine ke hardwork ko 100% verified, peer-review proof aur novel banata hai.
           </p>
 
           {/* Filter Effect Indicator Pill */}
@@ -600,7 +600,7 @@ export default function WhyYouNeedThisPlatform() {
               THE CLEAR DIFFERENCE
             </span>
             <h3 className="text-xl sm:text-3xl font-black text-white uppercase tracking-tight">
-              OLD MANUAL STRUGGLE VS. RESEARCHGAP.AI
+              OLD MANUAL STRUGGLE VS. RESEARCHLENS.AI
             </h3>
           </div>
 
@@ -610,7 +610,7 @@ export default function WhyYouNeedThisPlatform() {
             <div className="space-y-3 pr-0 md:pr-4">
               <div className="flex items-center gap-2 text-rose-400 font-extrabold text-xs sm:text-sm uppercase font-mono mb-3">
                 <XCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                WITHOUT RESEARCHGAP.AI (PURANA TARIKA)
+                WITHOUT RESEARCHLENS.AI (PURANA TARIKA)
               </div>
 
               {comparisonData.map((item, idx) => (
@@ -637,7 +637,7 @@ export default function WhyYouNeedThisPlatform() {
             <div className="space-y-3 pt-5 md:pt-0 pl-0 md:pl-6">
               <div className="flex items-center gap-2 text-emerald-400 font-extrabold text-xs sm:text-sm uppercase font-mono mb-3">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                WITH RESEARCHGAP.AI (SMART & AUTOMATED)
+                WITH RESEARCHLENS.AI (SMART & AUTOMATED)
               </div>
 
               {comparisonData.map((item, idx) => (

@@ -60,7 +60,9 @@ def phase1_env():
     orig_demo_mode = settings.DEMO_MODE
     orig_db_url = settings.DATABASE_URL
     orig_emb_model = embedding_service._model
+    orig_default_provider = llm_service._default_provider
     orig_openai_key = llm_service.openai_api_key
+    orig_ollama_url = llm_service.ollama_base_url
 
     def override_get_db():
         db = TestingSessionLocal()
@@ -77,7 +79,9 @@ def phase1_env():
     settings.DEMO_MODE = False
     settings.DATABASE_URL = "sqlite://"
     embedding_service._model = False
+    llm_service._default_provider = "openai"
     llm_service.openai_api_key = None
+    llm_service.ollama_base_url = ""
 
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client, TestingSessionLocal
@@ -93,7 +97,9 @@ def phase1_env():
     settings.DEMO_MODE = orig_demo_mode
     settings.DATABASE_URL = orig_db_url
     embedding_service._model = orig_emb_model
+    llm_service._default_provider = orig_default_provider
     llm_service.openai_api_key = orig_openai_key
+    llm_service.ollama_base_url = orig_ollama_url
     Base.metadata.drop_all(bind=test_engine)
 
 

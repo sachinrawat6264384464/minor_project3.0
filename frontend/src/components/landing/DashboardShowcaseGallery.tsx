@@ -41,7 +41,7 @@ const DASHBOARD_MODULES: DashboardModule[] = [
     badge: "ENTITIES & CLUSTERS",
     title: "Interactive Entity & Research Trends Graph",
     route: "/dashboard",
-    routeUrl: "https://researchgap.ai/trends/workspace",
+    routeUrl: "https://researchlens.ai/trends/workspace",
     tagline: "Radial Force-Directed Citation & Methodology Network",
     description: "Visualizes deep relationships between multi-hop academic papers, extracted algorithms, and domain limitations. Features interactive radial clustering, entity inspectors, and cross-paper gap mapping.",
     imageSrc: "/images/dashboard_knowledge_graph.png",
@@ -65,7 +65,7 @@ const DASHBOARD_MODULES: DashboardModule[] = [
     badge: "HARVEST & INGESTION",
     title: "Scholar Literature Studio & RAG Preprocessor",
     route: "/scholar-studio",
-    routeUrl: "https://researchgap.ai/scholar-studio",
+    routeUrl: "https://researchlens.ai/scholar-studio",
     tagline: "Multi-Source Academic Pipeline (SerpAPI + PapersWithCode + Scopus)",
     description: "Search and batch-harvest scientific literature across Google Scholar, Elsevier Scopus, and open-source GitHub code repositories. Automatically generates structured DOI metadata and streams to vector database.",
     imageSrc: "/images/dashboard_scholar_studio.png",
@@ -89,7 +89,7 @@ const DASHBOARD_MODULES: DashboardModule[] = [
     badge: "GROUNDED RAG",
     title: "Zero-Hallucination Literature Q&A Assistant",
     route: "/dashboard",
-    routeUrl: "https://researchgap.ai/chat/workspace",
+    routeUrl: "https://researchlens.ai/chat/workspace",
     tagline: "Hybrid BM25 + Dense Vector RAG with Verifiable Page Anchors",
     description: "Ask deep methodology questions across your indexed paper corpus. Answers are strictly constrained to retrieved passages with clickable page-level citation anchors, eliminating hallucinations.",
     imageSrc: "/images/dashboard_literature_chat.png",
@@ -113,7 +113,7 @@ const DASHBOARD_MODULES: DashboardModule[] = [
     badge: "EVIDENCE ENGINE",
     title: "Empirical Research Gap Finder & Validation",
     route: "/dashboard",
-    routeUrl: "https://researchgap.ai/research-gaps/workspace",
+    routeUrl: "https://researchlens.ai/research-gaps/workspace",
     tagline: "Automated Limitation Extraction & Counter-Evidence Verification",
     description: "Analyzes indexed publications to extract explicit author-stated bottlenecks, classifying them into 4 archetypes with counter-evidence checks to ensure proposed gaps have not already been solved.",
     imageSrc: "/images/dashboard_gap_validator.png",
@@ -365,7 +365,7 @@ export default function DashboardShowcaseGallery() {
 
           {/* Bottom Telemetry Bar */}
           <div className="mt-6 pt-3 border-t border-white/15 flex items-center justify-between font-mono text-[9.5px] uppercase tracking-wider text-neutral-400">
-            <span>RESEARCHGAP.AI // AUTONOMOUS KNOWLEDGE CORE</span>
+            <span>RESEARCHLENS.AI // AUTONOMOUS KNOWLEDGE CORE</span>
             <div className="flex items-center gap-1">
               <span className="w-16 h-[2px] bg-white inline-block" />
               <span className="w-10 h-[2px] border-b border-dotted border-white/60 inline-block" />

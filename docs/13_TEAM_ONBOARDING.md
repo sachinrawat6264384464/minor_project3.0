@@ -1,13 +1,13 @@
 # 13 — Team Onboarding Guide
 
-Welcome to the engineering team for **ResearchGap.ai**. Use this guide to get oriented on Day 1, master the architecture in Week 1, and avoid common pitfalls when contributing code.
+Welcome to the engineering team for **ResearchLens.ai**. Use this guide to get oriented on Day 1, master the architecture in Week 1, and avoid common pitfalls when contributing code.
 
 ---
 
 ## Day 1: Orientation Checklist
 
 1. **Understand What We Are Building:**
-   ResearchGap.ai is a project-scoped academic PDF analysis, Hybrid RAG Q&A, and evidence-grounded structured extraction platform (see [01_PROJECT_OVERVIEW.md](./01_PROJECT_OVERVIEW.md)).
+   ResearchLens.ai is a project-scoped academic PDF analysis, Hybrid RAG Q&A, and evidence-grounded structured extraction platform (see [01_PROJECT_OVERVIEW.md](./01_PROJECT_OVERVIEW.md)).
 2. **Understand the Two-Tier Layout:**
    - `frontend/` — Next.js 15 (App Router, TypeScript, Tailwind) running on port `3005`.
    - `backend/` — FastAPI Python service running on port `8000`, mounted under `/api/v1`.

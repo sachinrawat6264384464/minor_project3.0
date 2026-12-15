@@ -104,7 +104,8 @@ class PDFIngestionService:
         self,
         db: Session,
         paper: Paper,
-        pdf_bytes: bytes
+        pdf_bytes: bytes,
+        auto_extract: bool = True
     ) -> None:
         """
         Full ingestion pipeline: Extract -> Section Map -> Chunk -> Embed -> Database Save.
@@ -167,23 +168,24 @@ class PDFIngestionService:
             paper.ingestion_status = "INDEXED"
             db.commit()
 
-            # Trigger Phase 1 structured extraction automatically when an LLM provider is configured
-            try:
-                from app.services.llm_service import llm_service
-                from app.services.extraction_service import extraction_service
-                if llm_service.has_configured_provider() and chunks_data:
-                    analysis = extraction_service.create_processing_record(
-                        db=db, paper=paper, force_reextract=True
-                    )
-                    if analysis.status == "PROCESSING":
-                        await extraction_service.execute_extraction(
-                            db=db,
-                            analysis_id=analysis.id,
-                            paper_id=paper.id,
+            # Trigger Phase 1 structured extraction automatically when requested and an LLM provider is configured
+            if auto_extract:
+                try:
+                    from app.services.llm_service import llm_service
+                    from app.services.extraction_service import extraction_service
+                    if llm_service.has_configured_provider() and chunks_data:
+                        analysis = extraction_service.create_processing_record(
+                            db=db, paper=paper, force_reextract=True
                         )
-            except Exception as ext_exc:
-                # Never mark paper ingestion FAILED if extraction encounters a transient issue
-                print(f"Auto structured extraction note for paper {paper.id}: {ext_exc}")
+                        if analysis.status == "PROCESSING":
+                            await extraction_service.execute_extraction(
+                                db=db,
+                                analysis_id=analysis.id,
+                                paper_id=paper.id,
+                            )
+                except Exception as ext_exc:
+                    # Never mark paper ingestion FAILED if extraction encounters a transient issue
+                    print(f"Auto structured extraction note for paper {paper.id}: {ext_exc}")
 
         except Exception as e:
             db.rollback()
@@ -301,7 +303,13 @@ class PDFIngestionService:
             paper.error_message = str(e)
             db.commit()
 
-    async def download_and_index_pdf(self, db: Session, paper: Paper, pdf_url: str) -> bool:
+    async def download_and_index_pdf(
+        self,
+        db: Session,
+        paper: Paper,
+        pdf_url: str,
+        auto_extract: bool = True
+    ) -> bool:
         """
         Attempts to fetch PDF from URL and index it. If download fails, falls back to abstract indexing.
         """
@@ -310,11 +318,9 @@ class PDFIngestionService:
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             }
             import httpx
-            import os
             import uuid
-            from app.core.config import settings
 
-            async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, headers=headers) as client:
+            async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers=headers) as client:
                 resp = await client.get(pdf_url)
                 if resp.status_code == 200 and len(resp.content) > 1000 and resp.content[:4] == b"%PDF":
                     file_id = str(uuid.uuid4())
@@ -326,13 +332,36 @@ class PDFIngestionService:
                     paper.file_hash = self.compute_file_hash(resp.content)
                     db.commit()
 
-                    await self.process_and_index_paper(db, paper, resp.content)
+                    await self.process_and_index_paper(
+                        db, paper, resp.content, auto_extract=auto_extract
+                    )
                     return True
         except Exception as e:
-            print(f"PDF download note for {pdf_url}: {e}. Proceeding with semantic abstract indexing.")
+            print(f"PDF download note for {pdf_url}: {e}. Keeping abstract index.")
 
-        # Fallback to abstract indexing
-        await self.index_paper_abstract_and_metadata(db, paper)
+        has_chunks = db.query(DocumentChunk.id).filter(DocumentChunk.paper_id == paper.id).first() is not None
+        if not has_chunks:
+            await self.index_paper_abstract_and_metadata(db, paper)
         return False
+
+    async def download_and_index_pdf_background(self, paper_id: str, pdf_url: str) -> None:
+        """
+        Background-safe PDF download and full-text chunk upgrade using an independent DB session.
+        """
+        from app.db.session import SessionLocal
+        db = SessionLocal()
+        try:
+            paper = db.query(Paper).filter(Paper.id == paper_id).first()
+            if not paper:
+                return
+            await self.download_and_index_pdf(db=db, paper=paper, pdf_url=pdf_url, auto_extract=False)
+        finally:
+            try:
+                db.close()
+            except Exception:
+                try:
+                    db.invalidate()
+                except Exception:
+                    pass
 
 pdf_ingestion_service = PDFIngestionService()

@@ -45,22 +45,32 @@ async def search_academic_papers(
 @router.post("/batch-process")
 async def batch_process_papers(
     batch_in: BatchIngestRequest,
+    background_tasks: BackgroundTasks = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    from app.models.paper import PaperSection
+    from app.rag.embeddings import embedding_service
+
     project = verify_project_ownership(db, batch_in.project_id, current_user)
     target_project_id = project.id
 
-    processed_papers = []
-    for item in batch_in.papers:
-        existing = db.query(Paper).filter(
+    titles = [item.title for item in batch_in.papers]
+    existing_map = {
+        p.title: p
+        for p in db.query(Paper).filter(
             Paper.project_id == target_project_id,
-            Paper.title == item.title
-        ).first()
+            Paper.title.in_(titles)
+        ).all()
+    } if titles else {}
 
-        if existing:
-            paper = existing
-        else:
+    papers_to_index = []
+    papers_needing_pdf = []
+    all_papers = []
+
+    for item in batch_in.papers:
+        paper = existing_map.get(item.title)
+        if not paper:
             paper = Paper(
                 project_id=target_project_id,
                 doi=item.doi,
@@ -73,31 +83,104 @@ async def batch_process_papers(
                 source_url=item.source_url,
                 pdf_url=item.pdf_url,
                 is_open_access=item.is_open_access,
-                ingestion_status="PROCESSING"
+                ingestion_status="INDEXED"
             )
             db.add(paper)
-            db.commit()
-            db.refresh(paper)
+            existing_map[item.title] = paper
+        all_papers.append((paper, item))
 
-        if item.pdf_url:
-            await pdf_ingestion_service.download_and_index_pdf(db, paper, item.pdf_url)
-        else:
-            await pdf_ingestion_service.index_paper_abstract_and_metadata(db, paper)
+    db.flush()
 
-        db.refresh(paper)
-        processed_papers.append({
-            "id": paper.id,
-            "title": paper.title,
-            "ingestion_status": paper.ingestion_status,
-            "year": paper.year,
-            "citation_count": paper.citation_count,
-            "has_full_pdf": bool(paper.local_file_path)
-        })
+    existing_paper_ids = [p.id for p, _ in all_papers]
+    chunked_paper_ids = {
+        row[0]
+        for row in db.query(DocumentChunk.paper_id).filter(
+            DocumentChunk.paper_id.in_(existing_paper_ids)
+        ).distinct().all()
+    } if existing_paper_ids else set()
+
+    for paper, item in all_papers:
+        if paper.id not in chunked_paper_ids:
+            author_names = ", ".join(paper.authors) if paper.authors else "Not listed"
+            summary_content = (
+                f"Title: {paper.title}\n"
+                f"Authors: {author_names}\n"
+                f"Year: {paper.year or 'Recent'}\n"
+                f"Venue: {paper.venue or 'Academic Publication'}\n"
+                f"Abstract: {paper.abstract or 'Summary of study on ' + paper.title}"
+            )
+            papers_to_index.append((paper, summary_content))
+
+        if item.pdf_url and not paper.local_file_path:
+            papers_needing_pdf.append((paper.id, item.pdf_url))
+
+    if papers_to_index:
+        embeddings = embedding_service.embed_documents([txt for _, txt in papers_to_index])
+        for idx, (paper, summary_content) in enumerate(papers_to_index):
+            emb0 = embeddings[idx] if idx < len(embeddings) else []
+            db.add(PaperSection(
+                paper_id=paper.id,
+                section_name="Abstract",
+                content=paper.abstract or f"Paper title: {paper.title}"
+            ))
+            db.add(PaperSection(
+                paper_id=paper.id,
+                section_name="Methodology & Overview",
+                content=summary_content
+            ))
+            chunk_obj = DocumentChunk(
+                paper_id=paper.id,
+                project_id=paper.project_id,
+                chunk_index=0,
+                content=summary_content,
+                section_name="Abstract",
+                page_number=1,
+                embedding=emb0,
+                chunk_metadata={
+                    "original_section": "Abstract",
+                    "normalized_section": "Abstract",
+                },
+            )
+            if hasattr(chunk_obj, "embedding_vec") and emb0:
+                chunk_obj.embedding_vec = emb0
+            db.add(chunk_obj)
+            paper.extracted_findings = {
+                "objective": (paper.abstract or paper.title)[:300],
+                "methodology": "Not reported",
+                "dataset": "Not reported",
+                "evaluation_metrics": "Not reported",
+                "results": "Not reported",
+                "limitations": "Not reported",
+                "future_work": "Not reported",
+            }
+            paper.ingestion_status = "INDEXED"
+
+    db.commit()
+
+    if background_tasks:
+        for pid, pdf_url in papers_needing_pdf:
+            background_tasks.add_task(
+                pdf_ingestion_service.download_and_index_pdf_background,
+                paper_id=pid,
+                pdf_url=pdf_url,
+            )
+
+    processed_papers = [
+        {
+            "id": p.id,
+            "title": p.title,
+            "ingestion_status": p.ingestion_status,
+            "year": p.year,
+            "citation_count": p.citation_count,
+            "has_full_pdf": bool(p.local_file_path),
+        }
+        for p, _ in all_papers
+    ]
 
     return {
         "status": "success",
         "count": len(processed_papers),
-        "papers": processed_papers
+        "papers": processed_papers,
     }
 
 @router.post("", response_model=PaperResponse)

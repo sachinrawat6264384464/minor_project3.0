@@ -52,19 +52,17 @@ def parse_search_query(raw_query: str, requested_limit: Optional[int] = None) ->
                 cleaned = cleaned[lead_match.end():].strip()
 
     if detected_count is not None:
-        # Strip leftover filler phrases around the extracted count
+        # Strip leftover filler phrases around the extracted count (English + Hinglish)
         cleaned = re.sub(
-            r"(?i)^(?:please|pls|i\s+need|i\s+want|search\s+for|looking\s+for|about|on|of|for|ke)\b\s*",
-            "",
-            cleaned,
-        ).strip()
-        cleaned = re.sub(
-            r"(?i)\b(?:ke\s+)?(?:research\s+)?(?:papers?|articles?|studies|publications?)\b",
+            r"(?i)\b(?:sun|muje|mujhe|bhai|yaar|please|pls|i\s+need|i\s+want|search\s+for|looking\s+for|ehna|isme|esme|ke|ka|ki|ko|se|hai|he|hna|hn|do|de|dede|batao|chahiye|top|best|latest|wala|wali|wale|bala|bal|bale|about|on|of|for|in|pe|par)\b",
             " ",
             cleaned,
         )
-        cleaned = re.sub(r"(?i)^(?:on|about|of|for|in|ke)\b\s*", "", cleaned).strip()
-        cleaned = re.sub(r"(?i)\s*\b(?:chahiye|please|pls)$", "", cleaned).strip()
+        cleaned = re.sub(
+            r"(?i)\b(?:research|resaerch|reasearch|reseaarch|papers?|paers?|paprs?|articles?|studies|publications?)\b",
+            " ",
+            cleaned,
+        )
         cleaned = re.sub(r"\s+", " ", cleaned).strip()
 
     effective_limit = detected_count if detected_count is not None else default_limit
@@ -466,8 +464,8 @@ class AcademicDiscoveryService:
                 "venue": "IEEE Transactions on Neural Networks and Learning Systems (Scopus)",
                 "citation_count": 142,
                 "source_url": "https://doi.org/10.1016/j.ai.2025.104120",
-                "pdf_url": "https://arxiv.org/pdf/2401.00001.pdf",
-                "is_open_access": True,
+                "pdf_url": None,
+                "is_open_access": False,
                 "source": "Scopus (Elsevier)"
             },
             {
@@ -479,8 +477,8 @@ class AcademicDiscoveryService:
                 "venue": "Papers With Code / ACM SIGKDD",
                 "citation_count": 89,
                 "source_url": "https://doi.org/10.1145/3618257.3624801",
-                "pdf_url": "https://arxiv.org/pdf/2402.00002.pdf",
-                "is_open_access": True,
+                "pdf_url": None,
+                "is_open_access": False,
                 "source": "Papers With Code",
                 "has_code": True,
                 "github_repo": "https://github.com/academic-lab/rag-bottlenecks"

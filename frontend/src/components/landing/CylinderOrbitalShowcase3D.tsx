@@ -47,141 +47,141 @@ export interface AcademicDoc {
 const ACADEMIC_DOCS: AcademicDoc[] = [
   {
     id: "tech-1",
-    title: "Dual-Path Hybrid RAG: Reciprocal Rank Fusion (BGE-384 + BM25Okapi)",
-    shortTitle: "Hybrid RAG & Reciprocal Rank Fusion",
-    venue: "Dual Retrieval Engine",
+    title: "Dual-Strategy Literature Search & Contextual Synthesis",
+    shortTitle: "Precision Literature Search",
+    venue: "Search Intelligence",
     year: 2025,
-    doi: "RRF.k60.bge-small.v1.5",
-    category: "Hybrid Retrieval",
+    doi: "CAPABILITY.SEARCH.01",
+    category: "Deep Search",
     pageCount: 384,
-    techStack: "BAAI/bge-small-en-v1.5 • BM25Okapi • RRF (k=60)",
-    pipelineRole: "Dense Cosine Similarity + Sparse Lexical Fusion",
-    specHeader: "Reciprocal Rank Fusion (k=60):",
-    specDetails: "Fuses 384d BGE dense semantic vectors with BM25Okapi sparse lexical scoring to resolve exact mathematical formulas, DOIs, and terminology without semantic drift.",
-    keyMetric: "99.2% Grounded Citation Accuracy",
+    techStack: "Conceptual Matching • Exact Terminology • Citation Binding",
+    pipelineRole: "Conceptual Similarity + Exact Keyword Matching",
+    specHeader: "Unified Literature Retrieval:",
+    specDetails: "Combines conceptual understanding with exact scientific term matching to surface relevant equations, theorems, datasets, and terminology without losing context.",
+    keyMetric: "Verified Page-Level Citations",
     nearestVectorSim: 0.942,
     sections: {
-      abstract: "Solves vocabulary mismatch and out-of-vocabulary semantic loss in scientific literature queries by unifying dense vector space cosine distance with inverted-index BM25 lexical frequencies.",
-      methods: "Dual async retrieval pipeline: queries dispatched in parallel to Neon pgvector (dense) and in-memory BM25Okapi corpus (sparse), fused via 1 / (60 + rank) reciprocal scoring.",
-      limitations: "Requires tokenizer corpus calibration for deeply nested LaTeX equations and non-standard mathematical unicode.",
-      keyMetric: "Citation accuracy: 99.2% verified across 45 academic benchmarks"
+      abstract: "Solves keyword mismatch and missed conceptual connections across academic literature by uniting meaning-based discovery with exact scientific terminology matching.",
+      methods: "Evaluates your question across both conceptual meaning and exact scientific phrases simultaneously, ranking the strongest evidence passages at the top.",
+      limitations: "Requires uploaded or saved PDFs with extractable academic text.",
+      keyMetric: "Strict source-grounded answers tied directly to indexed pages"
     },
-    chunkSnippet: "Pipeline Core [RRF Fusion]: 'Reciprocal Rank Fusion with k=60 prevents dense vector bias on rare author names and specific chemical or algorithmic nomenclature.'"
+    chunkSnippet: "Evidence Spotlight: 'Combining semantic understanding with exact technical term matching prevents missed theorems, formulas, and specialized terminology.'"
   },
   {
     id: "tech-2",
-    title: "Cross-Encoder Neural Reranking: Token-Level Cross-Attention",
-    shortTitle: "Cross-Encoder Token Reranking",
-    venue: "Deep Attention Scorer",
+    title: "Multi-Pass Passage Relevance Scoring & Filtering",
+    shortTitle: "Passage Relevance Scoring",
+    venue: "Precision Filtering",
     year: 2025,
-    doi: "BAAI.bge-reranker-base",
-    category: "Neural Reranking",
+    doi: "CAPABILITY.FILTER.02",
+    category: "Evidence Selection",
     pageCount: 512,
-    techStack: "BAAI/bge-reranker-base • Cross-Encoder Transformer",
-    pipelineRole: "Candidate Re-scoring & Context Purification",
-    specHeader: "Token Cross-Attention Scoring:",
-    specDetails: "Executes bidirectional cross-attention across candidate chunk pairs, systematically purging false-positive vector collisions before context window injection.",
-    keyMetric: "NDCG@10: +18.7% Precision Lift",
+    techStack: "Deep Context Filtering • Citation Verification",
+    pipelineRole: "Candidate Screening & Context Selection",
+    specHeader: "High-Precision Passage Screening:",
+    specDetails: "Screens candidate excerpts across your workspace papers to remove off-topic matches before generating grounded research responses.",
+    keyMetric: "Reduced False-Positive Matches",
     nearestVectorSim: 0.918,
     sections: {
-      abstract: "Eliminates bi-encoder semantic collisions where distinct scientific propositions share lexical surface structure by computing complete pairwise token attention.",
-      methods: "Top-20 candidate chunks from Hybrid RAG are ingested into BAAI/bge-reranker-base; pairs scored with sigmoid relevance logits to isolate highest-verifiability passages.",
-      limitations: "Quadratic token complexity (O(N^2)) limits real-time reranking pool to top-30 candidate passages per user turn.",
-      keyMetric: "NDCG@10: +18.7% improvement over un-reranked vector search"
+      abstract: "Filters out surface-level keyword overlaps so only genuinely relevant methodology, baseline, and limitation passages enter the answer synthesis stage.",
+      methods: "Top candidate passages are scored against your research question so the highest-supporting sections are prioritized with page provenance.",
+      limitations: "Focused on top-ranked passages per query turn for responsive answers.",
+      keyMetric: "Prioritizes directly verifiable excerpts over generic summaries"
     },
-    chunkSnippet: "Reranker Stage [Attention Audit]: 'Cross-Encoder reranking ensures extracted claims directly substantiate research hypotheses rather than merely sharing topical vocabulary.'"
+    chunkSnippet: "Evidence Screening: 'Precision filtering ensures extracted claims directly substantiate research questions rather than merely sharing surface vocabulary.'"
   },
   {
     id: "tech-3",
-    title: "9-Stage Research Gap Discovery & Counter-Evidence Verifier",
-    shortTitle: "9-Stage Gap Discovery Engine",
-    venue: "Autonomous Novelty Engine",
+    title: "Structured Research Gap & Limitation Analysis",
+    shortTitle: "Research Gap Discovery",
+    venue: "Gap Intelligence",
     year: 2025,
-    doi: "GAP.ENGINE.STAGES.1-9",
+    doi: "CAPABILITY.GAPS.03",
     category: "Research Gap Engine",
     pageCount: 9,
-    techStack: "Autonomous Taxonomy Classifier • SerpAPI Counter-Query",
-    pipelineRole: "4-Taxonomy Categorization & Experiment Design",
-    specHeader: "Taxonomy & Counter-Evidence Protocol:",
-    specDetails: "Isolates paper Limitations & Future Work sections, classifies gaps into 4 taxonomies, and cross-verifies against subsequent publications via SerpAPI to eliminate solved problems.",
-    keyMetric: "0.88 Expert Reviewer Correlation",
+    techStack: "Limitation Taxonomy • Cross-Paper Gap Detection",
+    pipelineRole: "Limitation Categorization & Experiment Ideas",
+    specHeader: "Structured Gap & Novelty Workflow:",
+    specDetails: "Isolates paper Limitations & Future Work sections, categorizes bottlenecks clearly, and helps validate proposed research directions.",
+    keyMetric: "Structured 9-Dimension Extraction",
     nearestVectorSim: 0.895,
     sections: {
-      abstract: "Automates end-to-end scientific gap discovery through structural section parsing, 4-way limitation taxonomy classification, and real-time counter-evidence falsification.",
-      methods: "9-stage pipeline: Scope definition, corpus extraction, classification (Generalization, Baselines, Reproducibility, Methodological), counter-evidence verification, and hypothesis formulation.",
-      limitations: "Requires user review for clinical or mission-critical experimental designs before wet-lab execution.",
-      keyMetric: "Novelty correlation: 0.88 with senior academic peer reviewers"
+      abstract: "Streamlines end-to-end research gap discovery through section-aware limitation extraction, structured taxonomy grouping, and evidence-backed validation.",
+      methods: "Extracts Research Objective, Problem Statement, Methodology, Models, Datasets, Metrics, Results, Limitations, and Future Work with page citations.",
+      limitations: "Requires user review for domain-specific experimental protocols before lab execution.",
+      keyMetric: "9 structured academic dimensions extracted per indexed paper"
     },
-    chunkSnippet: "Gap Engine [Stage 4 Counter-Evidence]: 'Every candidate gap is queried against newer publications via Google Scholar API; claims addressed in subsequent work are filtered out.'"
+    chunkSnippet: "Gap Analysis: 'Every extracted limitation and future direction remains linked to the original PDF section and exact page excerpt.'"
   },
   {
     id: "tech-4",
-    title: "Serverless Neon PostgreSQL 16 & pgvector HNSW Engine",
-    shortTitle: "Serverless pgvector Store",
-    venue: "Vector & Relational Core",
+    title: "Isolated Project Workspaces & Multi-Paper Library",
+    shortTitle: "Isolated Project Workspaces",
+    venue: "Workspace Organization",
     year: 2025,
-    doi: "NEON.PGVECTOR.HNSW.384D",
-    category: "Vector Database",
+    doi: "CAPABILITY.WORKSPACE.04",
+    category: "Research Library",
     pageCount: 13,
-    techStack: "Neon PostgreSQL 16 • pgvector HNSW • SQLAlchemy 2.0",
-    pipelineRole: "Sub-12ms Cosine Vector Clustering",
-    specHeader: "HNSW Graph Indexing (m=16, ef=64):",
-    specDetails: "Sub-12ms cosine distance vector similarity indexing on 384-dim document chunks with project-isolated tenant security across 13 relational schemas.",
-    keyMetric: "Query Latency: 11ms @ 1M Vectors",
+    techStack: "Per-Project Indexing • Private Scholar Workspaces",
+    pipelineRole: "Fast Project-Isolated Literature Indexing",
+    specHeader: "Project-Scoped Literature Storage:",
+    specDetails: "Keeps every thesis, survey, or lab topic inside its own isolated workspace so papers, chats, knowledge graphs, and reports never mix.",
+    keyMetric: "Strict Per-Project Data Isolation",
     nearestVectorSim: 0.867,
     sections: {
-      abstract: "Provides enterprise-grade cloud persistence with zero-cold-start compute branches, relational metadata integrity, and sub-second HNSW dense vector retrieval.",
-      methods: "13 normalized relational tables coupled with pgvector HNSW index configured with m=16, ef_construction=64 for 98.6% recall at sub-15ms query latencies.",
-      limitations: "High concurrency index re-building requires dedicated maintenance windows on heavy batch PDF uploads.",
-      keyMetric: "Query latency: 11ms at 1,000,000 vectors with 98.6% recall"
+      abstract: "Organizes your research papers, extracted insights, knowledge graphs, and conversation history inside dedicated, account-isolated project workspaces.",
+      methods: "Each workspace maintains separate literature collections, extracted structured analyses, and grounded chat memory.",
+      limitations: "Workspace access is restricted exclusively to the authenticated project owner.",
+      keyMetric: "Zero cross-project leakage across private scholar workspaces"
     },
-    chunkSnippet: "Vector Store [pgvector Tuning]: 'HNSW graph index partitioned by project_id guarantees multi-tenant workspace isolation and instant cosine distance searches.'"
+    chunkSnippet: "Workspace Organization: 'Partitioning papers and insights by project ensures your thesis citations stay strictly scoped to the active study.'"
   },
   {
     id: "tech-5",
-    title: "PyMuPDF Section Ingestion & Sliding Window Architecture",
-    shortTitle: "PyMuPDF Section Extraction",
-    venue: "Document Ingestion Engine",
+    title: "Section-Aware PDF Parsing & Page Provenance",
+    shortTitle: "Section-Aware PDF Parsing",
+    venue: "Document Intelligence",
     year: 2025,
-    doi: "FITZ.LAYOUT.PARSER.V2",
+    doi: "CAPABILITY.PARSER.05",
     category: "PDF Ingestion",
     pageCount: 500,
-    techStack: "PyMuPDF (fitz) • Regex Section Heuristics • SHA-256",
-    pipelineRole: "500w Sliding Windows with 100w Overlap",
+    techStack: "Layout Detection • Section Mapping • Duplicate Checks",
+    pipelineRole: "Structured Section Boundaries & Page Tracking",
     specHeader: "Academic Section Boundary Detection:",
-    specDetails: "High-throughput layout stream parsing detecting Abstract, Methodology, Limitations, and Future Work, preserving exact 1-indexed page citations and DOI links.",
-    keyMetric: "Throughput: 42 pages/sec with exact page mapping",
+    specDetails: "Parses academic PDFs into Abstract, Methodology, Results, Limitations, and Future Work while preserving exact 1-indexed page numbers.",
+    keyMetric: "100% Page-Number Attribution",
     nearestVectorSim: 0.854,
     sections: {
-      abstract: "Processes multi-column scientific PDF layout streams, extracting clean text while preserving headings, formula blocks, table captions, and 1-indexed page metadata.",
-      methods: "Regex academic heading heuristics scan for structural sections; documents are segmented into 500-word sliding windows with 100-word overlap and SHA-256 binary deduplication.",
-      limitations: "OCR fallback required for legacy scanned non-searchable bitmap PDFs from pre-2000 archives.",
-      keyMetric: "Throughput: 42 pages/sec with 100% verifiable page attribution"
+      abstract: "Processes multi-column scientific PDFs while preserving academic headings, paragraph context, and exact page metadata for downstream citation cards.",
+      methods: "Combines layout heuristics with normalized academic heading recognition and file-hash deduplication to prevent duplicate uploads.",
+      limitations: "Text-selectable PDFs work best; scanned image-only PDFs may have reduced text coverage.",
+      keyMetric: "Preserves original heading, normalized section, and page number"
     },
-    chunkSnippet: "Ingestion Engine [Sliding Windows]: 'Every chunk preserves its source page number and academic section category, enabling verified page-jump citation cards.'"
+    chunkSnippet: "Document Parsing: 'Every indexed passage retains its source page number and section category, enabling transparent citation verification.'"
   },
   {
     id: "tech-6",
-    title: "Multi-Source Academic Sourcing & Open-Access Federation",
-    shortTitle: "Federated Literature Sourcing",
-    venue: "Global Discovery Gateway",
+    title: "Global Academic Literature Discovery & One-Click Save",
+    shortTitle: "Global Literature Discovery",
+    venue: "Paper Discovery",
     year: 2025,
-    doi: "SERP.OPENALEX.S2.FEDERATION",
+    doi: "CAPABILITY.DISCOVERY.06",
     category: "Literature Discovery",
     pageCount: 200,
-    techStack: "SerpAPI (Google Scholar) • OpenAlex • Semantic Scholar",
-    pipelineRole: "200M+ Publication Multi-Query Federation",
-    specHeader: "Federated Academic Graph Resolution:",
-    specDetails: "Parallel multi-query federation querying 200M+ publications with automatic open-access PDF resolution, BibTeX citation generation, and citation velocity analytics.",
-    keyMetric: "Corpus: 200M+ Papers | Direct PDF Link: 94.2%",
+    techStack: "Multi-Source Scholar Search • Direct Workspace Save",
+    pipelineRole: "Millions of Scholarly Papers Ready to Index",
+    specHeader: "Unified Academic Paper Discovery:",
+    specDetails: "Search scholarly publications by keyword, year, or topic, review citation counts and abstracts, and save selected papers directly into your active workspace.",
+    keyMetric: "Instant Search-to-Workspace Indexing",
     nearestVectorSim: 0.841,
     sections: {
-      abstract: "Unifies Google Scholar, OpenAlex, and Semantic Scholar APIs to provide instant multi-index paper discovery, automated open-access PDF staging, and BibTeX metadata.",
-      methods: "Asynchronous multi-provider client dispatches parallel search queries, deduplicates by DOI and title Levenshtein distance, and retrieves open-access download URLs.",
-      limitations: "Commercial paywalled publisher PDFs without open-access mirrors require manual user PDF upload into workspace.",
-      keyMetric: "Discovery coverage: 200M+ academic publications with live citation metrics"
+      abstract: "Brings scholarly paper discovery directly into your research workflow with clean filtering, open-access PDF detection, and one-click workspace saving.",
+      methods: "Searches major academic indexes, deduplicates titles, highlights open-access PDFs, and saves chosen papers straight to your target workspace.",
+      limitations: "Paywalled articles without open-access links can still be uploaded manually as local PDFs.",
+      keyMetric: "Seamless discovery-to-analysis pipeline inside one workspace"
     },
-    chunkSnippet: "Discovery Layer [Multi-Source]: 'Direct integration with OpenAlex and SerpAPI resolves legal open-access PDF binaries directly into the PyMuPDF staging queue.'"
+    chunkSnippet: "Paper Discovery: 'Search relevant papers, select the exact ones you want, and index them directly into your chosen project workspace.'"
   }
 ];
 
@@ -686,14 +686,14 @@ export default function CylinderOrbitalShowcase3D() {
               {/* Actions */}
               <div className="mt-6 pt-4 border-t border-white/20 flex flex-wrap items-center justify-between gap-3">
                 <span className="text-[11px] font-mono text-neutral-400">
-                  Deployed in Next.js 15 + FastAPI architecture
+                  Built for evidence-grounded academic research workflows
                 </span>
 
                 <Link
-                  href="/scholar-studio"
+                  href="/papers"
                   className="px-5 py-2.5 bg-white text-black font-mono font-bold text-xs uppercase tracking-wider rounded-lg hover:bg-neutral-200 transition flex items-center gap-2 shadow-[0_0_20px_rgba(255,255,255,0.4)]"
                 >
-                  Explore in Scholar Studio <ArrowRight className="w-4 h-4" />
+                  Open Paper Discovery <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
             </motion.div>

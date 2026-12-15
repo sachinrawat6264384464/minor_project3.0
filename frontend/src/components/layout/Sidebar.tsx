@@ -66,11 +66,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
 
   const mainNavItems = [
     { label: "Dashboard", href: "/dashboard" },
-    { label: "Scholar Studio (Search & Embed)", href: "/scholar-studio" },
     { label: "Global Paper Discovery", href: "/papers" },
-    { label: "Thesis Novelty Checker", href: "/novelty-checker" },
-    { label: "Working Architecture", href: "/working-architecture" },
-    { label: "Compare Papers", href: "/compare" },
     { label: "Literature Reports", href: "/reports" },
   ];
 
@@ -80,16 +76,12 @@ export default function Sidebar({ projectId }: SidebarProps) {
       href: currentProjId ? `/workspace/${currentProjId}` : "/workspace",
     },
     {
-      label: "RAG Research Chat",
+      label: "Research Chat",
       href: currentProjId ? `/chat/${currentProjId}` : "/chat",
     },
     {
       label: "Research Gap Finder",
       href: currentProjId ? `/research-gaps/${currentProjId}` : "/dashboard",
-    },
-    {
-      label: "Novelty Checker (0-100%)",
-      href: currentProjId ? `/novelty-checker/${currentProjId}` : "/novelty-checker",
     },
     {
       label: "Knowledge Graph",
@@ -177,9 +169,9 @@ export default function Sidebar({ projectId }: SidebarProps) {
             })}
           </div>
 
-          {/* Navigation Section 2: Workspace & RAG Tools */}
+          {/* Navigation Section 2: Workspace Tools */}
           <div className="space-y-1">
-            <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Workspace & RAG</p>
+            <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Workspace</p>
             {projectNavItems.map((item) => {
               const isActive =
                 pathname === item.href ||
@@ -210,7 +202,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
             pathname === "/settings" ? "bg-royal-600 text-white" : "text-slate-300 hover:bg-royal-800"
           }`}
         >
-          Settings & RAG Config
+          Settings
         </Link>
 
         <div className="p-3 rounded-xl bg-royal-800/50 border border-royal-700/40 flex items-center justify-between gap-2">

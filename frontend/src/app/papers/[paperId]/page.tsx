@@ -262,21 +262,9 @@ export default function PaperAnalysisDetailPage() {
                 </div>
 
                 {/* Analysis Telemetry Strip */}
-                {analysis && analysis.status !== "NOT_STARTED" && (
-                  <div className="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
-                    <span>
-                      Evidence-Grounded Schema v{analysis.extraction_version}
-                    </span>
-                    {analysis.provider_used && (
-                      <span>
-                        {analysis.provider_used} ({analysis.model_used || "default"})
-                      </span>
-                    )}
-                    {analysis.error_message && (
-                      <span className="text-rose-700 font-semibold">
-                        Note: {analysis.error_message}
-                      </span>
-                    )}
+                {analysis && analysis.status !== "NOT_STARTED" && analysis.error_message && (
+                  <div className="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center gap-4 text-[11px] text-rose-700 font-semibold">
+                    <span>Note: {analysis.error_message}</span>
                   </div>
                 )}
               </div>

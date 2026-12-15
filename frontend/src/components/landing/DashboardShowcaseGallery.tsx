@@ -60,50 +60,50 @@ const DASHBOARD_MODULES: DashboardModule[] = [
   },
   {
     id: "studio",
-    code: "STUDIO // 02",
-    tabLabel: "Scholar Literature Studio",
-    badge: "HARVEST & INGESTION",
-    title: "Scholar Literature Studio & RAG Preprocessor",
-    route: "/scholar-studio",
-    routeUrl: "https://researchlens.ai/scholar-studio",
-    tagline: "Multi-Source Academic Pipeline (SerpAPI + PapersWithCode + Scopus)",
-    description: "Search and batch-harvest scientific literature across Google Scholar, Elsevier Scopus, and open-source GitHub code repositories. Automatically generates structured DOI metadata and streams to vector database.",
+    code: "DISCOVERY // 02",
+    tabLabel: "Global Paper Discovery",
+    badge: "SEARCH & SAVE",
+    title: "Global Paper Discovery & Workspace Saver",
+    route: "/papers",
+    routeUrl: "https://researchlens.ai/papers",
+    tagline: "Unified Scholarly Search, Filtering & One-Click Workspace Indexing",
+    description: "Search scholarly publications across academic indexes, inspect abstracts and citation counts, and save selected papers straight into your target project workspace.",
     imageSrc: "/images/dashboard_scholar_studio.png",
-    footerTag: "RAG HARVESTER",
+    footerTag: "PAPER DISCOVERY",
     icon: Search,
     capabilities: [
-      "Unified query streaming across SerpAPI, PapersWithCode & Scopus",
-      "Automated open-access PDF resolver with 100% DOI deduplication",
-      "Instant batch-indexing directly into isolated Neon pgvector workspaces"
+      "Unified academic paper search with year and open-access filters",
+      "Automated duplicate checking and open-access PDF detection",
+      "One-click indexing directly into isolated project workspaces"
     ],
     metrics: [
-      { label: "Source Coverage", val: "90M+ Papers" },
+      { label: "Source Coverage", val: "200M+ Papers" },
       { label: "Resolution", val: "Direct PDF / DOI" },
-      { label: "Vector Pipeline", val: "Auto-Embed" }
+      { label: "Indexing", val: "Auto-Processed" }
     ]
   },
   {
     id: "chat",
     code: "CHAT // 03",
-    tabLabel: "Literature Q&A Assistant",
-    badge: "GROUNDED RAG",
+    tabLabel: "Research Chat Assistant",
+    badge: "EVIDENCE-GROUNDED",
     title: "Zero-Hallucination Literature Q&A Assistant",
     route: "/dashboard",
     routeUrl: "https://researchlens.ai/chat/workspace",
-    tagline: "Hybrid BM25 + Dense Vector RAG with Verifiable Page Anchors",
+    tagline: "Contextual + Exact-Match Search with Verifiable Page Anchors",
     description: "Ask deep methodology questions across your indexed paper corpus. Answers are strictly constrained to retrieved passages with clickable page-level citation anchors, eliminating hallucinations.",
     imageSrc: "/images/dashboard_literature_chat.png",
-    footerTag: "GROUNDED RAG",
+    footerTag: "GROUNDED CHAT",
     icon: MessageSquareCode,
     capabilities: [
-      "Strict zero-hallucination prompt guardrails with fallback alerts",
+      "Strict zero-hallucination prompt guardrails with clear empty-workspace guidance",
       "Interactive expandable Citation Cards linking to exact PDF page",
       "Pre-configured prompts for methodology conflicts & trade-offs"
     ],
     metrics: [
-      { label: "Citation Recall", val: "99.2% Verified" },
-      { label: "Reranker", val: "RRF Fusion Top-5" },
-      { label: "Embedding", val: "BGE 384d Dense" }
+      { label: "Citation Recall", val: "Verified Pages" },
+      { label: "Ranking", val: "Multi-Signal Top-5" },
+      { label: "Matching", val: "Semantic + Lexical" }
     ]
   },
   {

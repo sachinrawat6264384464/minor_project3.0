@@ -110,7 +110,7 @@ export default function GlobalPapersPage() {
     });
     setSavedIndices(updatedSaved);
     setStatusMessage(
-      `${resp.count || items.length} paper(s) chunked, embedded (384-d BGE), and saved to Vector Database.`
+      `${resp.count || items.length} paper(s) processed and saved to your workspace.`
     );
   };
 
@@ -121,9 +121,9 @@ export default function GlobalPapersPage() {
       await indexPapersToVectorDB([item], [idx]);
     } catch (err: any) {
       if (err instanceof ApiError && err.status === 401) {
-        alert("Please sign in first to save and embed papers into your Vector Database.");
+        alert("Please sign in first to save papers into your workspace.");
       } else {
-        alert("Failed to embed and save paper: " + (err?.message || err));
+        alert("Failed to save paper: " + (err?.message || err));
       }
     } finally {
       setSavingIdx(null);
@@ -146,9 +146,9 @@ export default function GlobalPapersPage() {
       setSelectedIndices({});
     } catch (err: any) {
       if (err instanceof ApiError && err.status === 401) {
-        alert("Please sign in first to save and embed papers into your Vector Database.");
+        alert("Please sign in first to save papers into your workspace.");
       } else {
-        alert("Batch indexing error: " + (err?.message || err));
+        alert("Batch save error: " + (err?.message || err));
       }
     } finally {
       setBatchSaving(false);
@@ -168,15 +168,15 @@ export default function GlobalPapersPage() {
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-6 border-b border-royal-border">
             <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Academic Discovery Engine</h1>
+              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Research Paper Discovery</h1>
               <p className="text-xs text-slate-500 mt-1">
-                Search papers, select results, and embed them into your Neon pgvector Database for RAG chat.
+                Search academic papers, select results, and save them directly into your workspace for AI Q&amp;A.
               </p>
             </div>
 
             <div className="bg-white px-4 py-2.5 rounded-xl border border-royal-border shadow-sm self-start md:self-auto">
               <div className="text-left">
-                <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Target Vector Workspace</span>
+                <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Target Workspace</span>
                 <select
                   value={selectedProjectId}
                   onChange={(e) => setSelectedProjectId(e.target.value)}
@@ -204,7 +204,7 @@ export default function GlobalPapersPage() {
                   href={`/chat/${selectedProjectId}`}
                   className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                 >
-                  Open RAG Chat
+                  Open Research Chat
                 </Link>
               )}
             </div>
@@ -240,12 +240,12 @@ export default function GlobalPapersPage() {
                   onChange={(e) => setSource(e.target.value)}
                   className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg outline-none font-semibold text-slate-700"
                 >
-                  <option value="all">All Academic Providers (Unified)</option>
-                  <option value="serpapi">Google Scholar (SerpAPI)</option>
-                  <option value="paperswithcode">Papers With Code (Code & Models)</option>
-                  <option value="scopus">Scopus (Elsevier Peer-Reviewed)</option>
-                  <option value="openalex">OpenAlex API</option>
-                  <option value="semanticscholar">Semantic Scholar API</option>
+                  <option value="all">All Academic Sources</option>
+                  <option value="serpapi">Google Scholar</option>
+                  <option value="paperswithcode">Papers With Code</option>
+                  <option value="scopus">Scopus</option>
+                  <option value="openalex">OpenAlex</option>
+                  <option value="semanticscholar">Semantic Scholar</option>
                 </select>
               </div>
 
@@ -264,7 +264,7 @@ export default function GlobalPapersPage() {
           {results.length > 0 && selectedCount > 0 && (
             <div className="mb-6 p-4 rounded-2xl bg-royal-50 border border-royal-200 flex items-center justify-between gap-4">
               <span className="text-xs font-bold text-slate-800">
-                {selectedCount} paper(s) selected for Vector DB embedding
+                {selectedCount} paper(s) selected
               </span>
               <button
                 type="button"
@@ -272,7 +272,7 @@ export default function GlobalPapersPage() {
                 disabled={batchSaving}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-50"
               >
-                {batchSaving ? "Embedding & Saving..." : `Embed & Save ${selectedCount} Selected to Vector DB`}
+                {batchSaving ? "Saving..." : `Save ${selectedCount} Selected to Workspace`}
               </button>
             </div>
           )}
@@ -331,10 +331,10 @@ export default function GlobalPapersPage() {
                     } disabled:opacity-70`}
                   >
                     {savedIndices[idx]
-                      ? "Saved in Vector DB"
+                      ? "Saved to Workspace"
                       : savingIdx === idx
-                      ? "Embedding..."
-                      : "+ Embed & Save to Vector DB"}
+                      ? "Saving..."
+                      : "+ Save to Workspace"}
                   </button>
                   {item.github_repo && (
                     <a

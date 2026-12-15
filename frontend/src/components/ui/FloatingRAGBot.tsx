@@ -291,7 +291,7 @@ export default function FloatingRAGBot() {
       localStorage.setItem("user", JSON.stringify(resp.user));
 
       addBotMessage(
-        `✅ **Authentication Successful!**\n\nWelcome back, **${resp.user.full_name || resp.user.email}**!\nRole: \`${(resp.user.role || "researcher").toUpperCase()}\` (RBAC Active)\n\nLogging you into your personal candidate panel now...`,
+        `Authentication Successful!\n\nWelcome back, **${resp.user.full_name || resp.user.email}**!\n\nLogging you into your workspace now...`,
         "success"
       );
 
@@ -381,7 +381,7 @@ export default function FloatingRAGBot() {
       localStorage.setItem("user", JSON.stringify(resp.user));
 
       addBotMessage(
-        `🎉 **Candidate Account Provisioned Successfully!**\n\nWelcome, **${resp.user.full_name}**!\nYour password is securely encrypted with Bcrypt and stored in Neon DB.\nRole: \`RESEARCHER\` (Isolated RBAC Workspace)\n\nLaunching your candidate workspace...`,
+        `Account Created Successfully!\n\nWelcome, **${resp.user.full_name}**!\nYour account is secured and ready.\n\nLaunching your workspace...`,
         "success"
       );
 
@@ -429,7 +429,7 @@ export default function FloatingRAGBot() {
     // 1. Check Security Guardrail: forbid asking for passwords
     if (checkPasswordLeakAttempt(rawText)) {
       addBotMessage(
-        "🔒 **Security Guardrail Enforced:**\n\nUser passwords and authentication credentials are encrypted using Bcrypt hashing under zero-knowledge isolation. System policy strictly prohibits disclosing credentials or private account data."
+        "🔒 **Security Guardrail Enforced:**\n\nUser passwords and authentication credentials are securely encrypted under workspace isolation. System policy strictly prohibits disclosing credentials or private account data."
       );
       return;
     }
@@ -510,7 +510,7 @@ export default function FloatingRAGBot() {
     // LOGIN STEP 2: User provides Password
     if (authStep === "awaiting_login_pwd") {
       const id = pendingIdentifier;
-      addBotMessage(`🔍 Verifying password for \`${id}\` in Neon DB...`);
+      addBotMessage(`Verifying credentials for \`${id}\`...`);
       await executeLogin(id, rawText);
       return;
     }
@@ -543,7 +543,7 @@ export default function FloatingRAGBot() {
     if (authStep === "awaiting_reg_name") {
       setPendingName(rawText);
       addBotMessage(
-        `Thanks, **${rawText}**! Now choose a secure **Password** (encrypted with Bcrypt).\n\n**Password Policy Requirements:**\n• Minimum **8 characters**\n• At least one **Uppercase letter (A-Z)**\n• At least one **Lowercase letter (a-z)**\n• At least one **Numeric digit (0-9)**\n• At least one **Special character (!@#$%^&*)**`
+        `Thanks, **${rawText}**! Now choose a secure **Password**.\n\n**Password Policy Requirements:**\n• Minimum **8 characters**\n• At least one **Uppercase letter (A-Z)**\n• At least one **Lowercase letter (a-z)**\n• At least one **Numeric digit (0-9)**\n• At least one **Special character (!@#$%^&*)**`
       );
       setAuthStep("awaiting_reg_pwd");
       return;
@@ -563,7 +563,7 @@ export default function FloatingRAGBot() {
         return;
       }
 
-      addBotMessage(`🔒 Encrypting password with Bcrypt & provisioning candidate workspace...`);
+      addBotMessage(`Securing password & setting up your workspace...`);
       await executeRegister(pendingName || "Candidate Researcher", pendingEmail, rawText);
       return;
     }
@@ -636,7 +636,7 @@ export default function FloatingRAGBot() {
             <div>
               <h3 className="font-extrabold text-xs uppercase text-black tracking-wide">Candidate Auth Concierge</h3>
               <p className="text-[9px] uppercase text-slate-600 font-mono">
-                Neon Database · Bcrypt Security · RBAC
+                Secure Account Access
               </p>
             </div>
 
@@ -797,7 +797,7 @@ export default function FloatingRAGBot() {
 
             {loading && (
               <div className="text-xs text-black font-mono animate-pulse bg-slate-100 p-2.5 rounded-xl border border-slate-200 max-w-[75%]">
-                Checking Neon database...
+                Checking account...
               </div>
             )}
 

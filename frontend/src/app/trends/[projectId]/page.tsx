@@ -336,11 +336,11 @@ export default function TrendsPage() {
                       </p>
                       <p className="text-slate-600 leading-relaxed text-[11px]">
                         {selectedNode.type === "Limitation" ? (
-                          "This node represents a verified research limitation. Resolving this gap directly increases your dissertation novelty."
+                          "This node represents a verified research limitation. Resolving this gap directly strengthens your research novelty."
                         ) : selectedNode.type === "Paper" ? (
-                          "Indexed manuscript. PyMuPDF section boundaries and BGE embeddings are stored in Neon pgvector."
+                          "Indexed manuscript with section boundaries and verifiable citations saved in your workspace."
                         ) : (
-                          "Extracted methodology node mapped across peer-reviewed evaluation splits."
+                          "Extracted methodology node mapped across peer-reviewed evaluation studies."
                         )}
                       </p>
                     </div>

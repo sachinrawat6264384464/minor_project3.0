@@ -107,8 +107,11 @@ class LLMService:
                 "citations": []
             }
 
+        target_provider = provider_override or self.provider
+        max_passage_chars = 900 if target_provider == "ollama" else 1600
+
         context_str = "\n\n".join([
-            f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')}]\n{p.get('content', '')}"
+            f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')}]\n{str(p.get('content', ''))[:max_passage_chars]}"
             for i, p in enumerate(retrieved_passages)
         ])
 
@@ -117,11 +120,10 @@ class LLMService:
             "Answer the user query strictly using the provided context passages. "
             "Do not hallucinate facts or citations. Every claim must reference the passage numbers [Source X]. "
             "If the provided context does not contain sufficient evidence, explicitly state that evidence is insufficient. "
-            "Always respond in clear, professional, academic English."
+            "Always respond in clear, concise academic English."
         )
 
         user_prompt = f"User Query: {query}\n\nRetrieved Academic Context:\n{context_str}"
-        target_provider = provider_override or self.provider
 
         # 1. Try Google Gemini if selected or configured
         if target_provider == "gemini" and self.gemini_api_key:
@@ -416,7 +418,7 @@ class LLMService:
             "prompt": f"{system_prompt}\n\n{user_prompt}",
             "stream": False,
             "keep_alive": "15m",
-            "options": {"temperature": 0.2},
+            "options": {"temperature": 0.2, "num_predict": 320},
         }
         async with self._get_ollama_lock():
             async with httpx.AsyncClient(timeout=120.0) as client:

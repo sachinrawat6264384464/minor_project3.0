@@ -108,7 +108,7 @@ export default function WorkspacePage() {
       const newPaper = await apiUpload<Paper>("/papers/upload", formData);
       setPapers([newPaper, ...papers]);
       setActiveTab("collection");
-      alert("PDF uploaded and queued for RAG indexing!");
+      alert("PDF uploaded and queued for indexing!");
     } catch (err: any) {
       alert("PDF upload failed: " + (err?.message || err));
     } finally {
@@ -159,22 +159,10 @@ export default function WorkspacePage() {
                 Share with Advisor
               </button>
               <Link
-                href={`/novelty-checker/${projectId}`}
-                className="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs border border-emerald-200 transition"
-              >
-                Check Novelty
-              </Link>
-              <button
-                onClick={() => setActiveTab("upload")}
-                className="px-3.5 py-2.5 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 transition"
-              >
-                Upload PDF Paper
-              </button>
-              <Link
                 href={`/chat/${projectId}`}
                 className="px-3.5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-semibold text-xs shadow-royal transition"
               >
-                Start RAG Chat
+                Start Research Chat
               </Link>
               <Link
                 href={`/research-gaps/${projectId}`}
@@ -268,7 +256,7 @@ export default function WorkspacePage() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search OpenAlex & Semantic Scholar (e.g., Vision Transformers Medical Segmentation)..."
+                    placeholder="Search academic papers by title, keywords, or DOI..."
                     className="w-full bg-transparent border-none outline-none text-sm text-slate-800 placeholder-slate-400"
                   />
                 </div>
@@ -312,7 +300,7 @@ export default function WorkspacePage() {
             <div className="glass-royal-card p-12 rounded-3xl text-center max-w-xl mx-auto border-2 border-dashed border-royal-300">
               <h3 className="text-lg font-bold text-slate-900 mb-2">Upload Academic PDF Paper</h3>
               <p className="text-xs text-slate-500 mb-6">
-                PyMuPDF section extraction, page tracking, and BGE embedding indexing will run automatically.
+                Automatic section extraction, page tracking, and smart indexing will run automatically.
               </p>
 
               <label className="inline-block px-6 py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm shadow-royal cursor-pointer transition">
@@ -322,7 +310,7 @@ export default function WorkspacePage() {
 
               {uploading && (
                 <div className="mt-6 text-xs text-royal-600 font-semibold animate-pulse">
-                  Extracting sections and building vector embeddings...
+                  Processing PDF and indexing sections...
                 </div>
               )}
             </div>

@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.db.session import get_db
 from app.models.user import User
 from app.models.project import Project
+from app.models.chunk import DocumentChunk
 from app.models.chat import Conversation, Message
 from app.schemas.chat import ChatRequest, MessageResponse, ConversationResponse
 from app.rag.orchestrator import rag_orchestrator
@@ -20,6 +21,38 @@ class AssistantQueryRequest(BaseModel):
     message: str
     project_id: Optional[str] = None
     provider: Optional[str] = None
+
+GREETING_PATTERNS = re.compile(
+    r"^(hi+|hii+|hello+|hey+|helo+|namaste|hola|good\s+(morning|afternoon|evening)|thanks?|thank\s+you|ok|okay|help|how\s+to\s+use|what\s+can\s+you\s+do)[!.,?\s]*$",
+    re.IGNORECASE,
+)
+
+
+def _quick_workspace_reply(db: Session, project: Project, message: str) -> Optional[str]:
+    has_chunks = (
+        db.query(DocumentChunk.id)
+        .filter(DocumentChunk.project_id == project.id)
+        .first()
+        is not None
+    )
+    if not has_chunks:
+        return (
+            "Your workspace does not have any indexed research papers yet.\n\n"
+            "How to get started:\n"
+            "1. Open 'Global Paper Discovery' in the sidebar to search, select, and save papers.\n"
+            "2. Or open 'Workspace & PDF Upload' to upload your PDF documents.\n"
+            "3. Once your papers are indexed, come back here and ask questions to get answers with page citations."
+        )
+    if GREETING_PATTERNS.match(message.strip()):
+        return (
+            "Hello! Your workspace papers are indexed and ready.\n\n"
+            "Try asking questions such as:\n"
+            "• What are the main methodologies and models used in these papers?\n"
+            "• Which datasets and evaluation metrics are reported?\n"
+            "• What limitations or future research directions do the authors state?"
+        )
+    return None
+
 
 @router.post("/assistant")
 async def assistant_chat(
@@ -59,16 +92,25 @@ async def assistant_chat(
         project = db.query(Project).filter(Project.user_id == current_user.id).first()
 
     if project:
+        quick_msg = _quick_workspace_reply(db, project, data.message)
+        if quick_msg:
+            return {
+                "id": f"asst-{project.id}",
+                "role": "assistant",
+                "content": quick_msg,
+                "citations": []
+            }
+
+        effective_provider = data.provider or llm_service.get_user_provider(current_user.id)
         chunks = rag_orchestrator.retrieve_context(
             db=db,
             project_id=project.id,
             query=data.message,
             strategy="hybrid",
-            top_k=4
+            top_k=3 if effective_provider == "ollama" else 4
         )
         if chunks and len(chunks) > 0:
             citations = citation_builder.build_citations(chunks)
-            effective_provider = data.provider or llm_service.get_user_provider(current_user.id)
             llm_res = await llm_service.generate_grounded_answer(
                 query=data.message,
                 retrieved_passages=chunks,
@@ -84,7 +126,7 @@ async def assistant_chat(
     return {
         "id": "not-in-db",
         "role": "assistant",
-        "content": "No indexed passages matched your query in your workspace. Upload or index relevant papers first.",
+        "content": "No indexed passages matched your query in your workspace. Upload or save relevant papers first.",
         "citations": []
     }
 
@@ -119,24 +161,53 @@ async def chat_with_collection(
     db.add(user_msg)
     db.commit()
 
-    # 2. Retrieve Relevant Chunks via RAG Pipeline
+    # 2. Fast-path check for empty workspace or simple conversational greetings
+    effective_provider = chat_in.provider or llm_service.get_user_provider(current_user.id)
+    if effective_provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail=f"Invalid provider. Choose from {sorted(VALID_PROVIDERS)}")
+
+    quick_reply = _quick_workspace_reply(db, project, chat_in.message)
+    if quick_reply is not None:
+        assistant_msg = Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=quick_reply,
+            citations=[]
+        )
+        db.add(assistant_msg)
+        db.commit()
+        db.refresh(assistant_msg)
+        return assistant_msg
+
+    # 3. Retrieve Relevant Chunks via RAG Pipeline
     chunks = rag_orchestrator.retrieve_context(
         db=db,
         project_id=project.id,
         query=chat_in.message,
         paper_ids=chat_in.paper_ids,
         strategy=chat_in.strategy or "hybrid",
-        top_k=5
+        top_k=3 if effective_provider == "ollama" else 5
     )
 
-    # 3. Build Citations Cards
+    if not chunks:
+        assistant_msg = Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=(
+                "No matching passages were found in your indexed papers for that question.\n\n"
+                "Try using specific keywords, method names, dataset names, or topics from the papers saved in your workspace."
+            ),
+            citations=[]
+        )
+        db.add(assistant_msg)
+        db.commit()
+        db.refresh(assistant_msg)
+        return assistant_msg
+
+    # 4. Build Citations Cards
     citations = citation_builder.build_citations(chunks)
 
-    # 4. Generate Grounded Answer using per-request or per-user LLM provider
-    effective_provider = chat_in.provider or llm_service.get_user_provider(current_user.id)
-    if effective_provider not in VALID_PROVIDERS:
-        raise HTTPException(status_code=400, detail=f"Invalid provider. Choose from {sorted(VALID_PROVIDERS)}")
-
+    # 5. Generate Grounded Answer using per-request or per-user LLM provider
     llm_res = await llm_service.generate_grounded_answer(
         query=chat_in.message,
         retrieved_passages=chunks,

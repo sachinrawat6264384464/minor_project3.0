@@ -18,7 +18,7 @@ export default function ResearchChatPage() {
       id: "m-welcome",
       conversation_id: "c1",
       role: "assistant",
-      content: "Hello! I am your AI Literature & Research Gap Assistant. Ask any academic question across your indexed paper collection. All answers are grounded strictly in your Neon pgvector store with verifiable page citations.",
+      content: "Hello! I am your AI Research Assistant. Ask any academic question across your saved papers and I will answer with verifiable page citations.",
       citations: [],
       created_at: new Date().toISOString()
     }
@@ -157,53 +157,15 @@ export default function ResearchChatPage() {
             <div className="flex flex-wrap items-center justify-between px-6 py-3.5 bg-white border-b border-slate-200/80 shadow-xs gap-3 z-10">
               <div>
                 <h1 className="font-bold text-slate-900 text-sm tracking-tight">
-                  Grounded RAG Assistant
+                  Research Assistant Chat
                 </h1>
                 <p className="text-[11px] text-slate-500 truncate max-w-md">
-                  {project?.title || "Workspace"} • {project?.paper_count ?? 0} papers indexed in Neon pgvector
+                  {project?.title || "Workspace"} • {project?.paper_count ?? 0} papers in workspace
                 </p>
               </div>
 
-              {/* Strategy Switcher Tabs & Tools */}
+              {/* Clear Chat Button */}
               <div className="flex items-center gap-2">
-                {/* RAG Strategy Switcher */}
-                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setStrategy("hybrid")}
-                    className={`px-3 py-1.5 rounded-lg transition text-[11px] font-bold ${
-                      strategy === "hybrid" 
-                        ? "bg-white text-royal-700 shadow-xs border border-slate-200/60" 
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Hybrid Fusion (RRF)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStrategy("dense")}
-                    className={`px-3 py-1.5 rounded-lg transition text-[11px] font-bold ${
-                      strategy === "dense" 
-                        ? "bg-white text-royal-700 shadow-xs border border-slate-200/60" 
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Dense (Cosine)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStrategy("bm25")}
-                    className={`px-3 py-1.5 rounded-lg transition text-[11px] font-bold ${
-                      strategy === "bm25" 
-                        ? "bg-white text-royal-700 shadow-xs border border-slate-200/60" 
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    BM25 Lexical
-                  </button>
-                </div>
-
-                {/* Clear Chat Button */}
                 <button
                   type="button"
                   onClick={handleClearChat}
@@ -229,7 +191,7 @@ export default function ResearchChatPage() {
                       Research Literature Q&amp;A Assistant
                     </h2>
                     <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 leading-relaxed">
-                      Ask deep questions across your indexed papers. Answers are strictly grounded in BGE 384d vectors with verifiable page-level citations.
+                      Ask questions across your saved papers. Answers include verifiable page-level citations.
                     </p>
                   </div>
 
@@ -341,7 +303,7 @@ export default function ResearchChatPage() {
               {loading && (
                 <div className="max-w-4xl mx-auto">
                   <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-xs p-4 shadow-xs text-xs text-slate-600">
-                    Searching 384d BGE vectors &amp; BM25Okapi index in Neon PostgreSQL...
+                    Searching your research papers...
                   </div>
                 </div>
               )}
@@ -375,7 +337,7 @@ export default function ResearchChatPage() {
                 </button>
               </form>
               <p className="text-center text-[10px] text-slate-400 mt-2">
-                All responses are strictly grounded against parent documents in your vector database. No hallucinated citations.
+                All responses are grounded in the research papers saved in your workspace.
               </p>
             </div>
           </div>

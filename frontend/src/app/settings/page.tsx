@@ -5,10 +5,9 @@ import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 
 export default function SettingsPage() {
-  const [llmModel, setLlmModel] = useState("gpt-4o-mini");
-  const [embeddingModel, setEmbeddingModel] = useState("BAAI/bge-small-en-v1.5");
+  const [responseMode, setResponseMode] = useState("balanced");
   const [topK, setTopK] = useState(5);
-  const [enableReranker, setEnableReranker] = useState(true);
+  const [enablePrecisionFilter, setEnablePrecisionFilter] = useState(true);
   const [saved, setSaved] = useState(false);
 
   const handleSave = (e: React.FormEvent) => {
@@ -28,73 +27,61 @@ export default function SettingsPage() {
           {/* Header */}
           <div className="flex items-center justify-between mb-8 pb-6 border-b border-royal-border">
             <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Settings & RAG Configuration</h1>
-              <p className="text-xs text-slate-500 mt-1">Configure vector models, LLM synthesis models, and retrieval candidate budgets.</p>
+              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Settings &amp; Preferences</h1>
+              <p className="text-xs text-slate-500 mt-1">Configure answer style and passage retrieval depth for your workspace.</p>
             </div>
           </div>
 
           <form onSubmit={handleSave} className="space-y-6">
-            {/* LLM Model Selection */}
+            {/* Response Mode */}
             <div className="glass-royal-card p-6 rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900">
-                Synthesis LLM Model
+                Response Style
               </h3>
-              
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <label className={`p-4 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
-                  llmModel === "gpt-4o-mini" ? "border-royal-600 bg-royal-50/60" : "border-slate-200 hover:border-royal-300"
+                  responseMode === "balanced" ? "border-royal-600 bg-royal-50/60" : "border-slate-200 hover:border-royal-300"
                 }`}>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-bold text-xs text-slate-900">GPT-4o Mini (Default)</span>
+                    <span className="font-bold text-xs text-slate-900">Balanced (Fast)</span>
                     <input
                       type="radio"
-                      name="llm"
-                      checked={llmModel === "gpt-4o-mini"}
-                      onChange={() => setLlmModel("gpt-4o-mini")}
+                      name="responseMode"
+                      checked={responseMode === "balanced"}
+                      onChange={() => setResponseMode("balanced")}
                     />
                   </div>
-                  <p className="text-[11px] text-slate-500">Fast, cost-effective structured extraction & grounded Q&A synthesis.</p>
+                  <p className="text-[11px] text-slate-500">Quick, concise paper summaries and Q&amp;A answers.</p>
                 </label>
 
                 <label className={`p-4 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
-                  llmModel === "gpt-4o" ? "border-royal-600 bg-royal-50/60" : "border-slate-200 hover:border-royal-300"
+                  responseMode === "detailed" ? "border-royal-600 bg-royal-50/60" : "border-slate-200 hover:border-royal-300"
                 }`}>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-bold text-xs text-slate-900">GPT-4o (High Quality)</span>
+                    <span className="font-bold text-xs text-slate-900">Detailed (Deep Analysis)</span>
                     <input
                       type="radio"
-                      name="llm"
-                      checked={llmModel === "gpt-4o"}
-                      onChange={() => setLlmModel("gpt-4o")}
+                      name="responseMode"
+                      checked={responseMode === "detailed"}
+                      onChange={() => setResponseMode("detailed")}
                     />
                   </div>
-                  <p className="text-[11px] text-slate-500">Highest reasoning quality for complex multi-document gap synthesis.</p>
+                  <p className="text-[11px] text-slate-500">Extended multi-paper comparison and thorough gap synthesis.</p>
                 </label>
               </div>
             </div>
 
-            {/* Vector & RAG Parameters */}
+            {/* Search Parameters */}
             <div className="glass-royal-card p-6 rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900">
-                Vector Index &amp; Retrieval Parameters
+                Search &amp; Citation Parameters
               </h3>
 
               <div className="space-y-4 text-xs">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Local Embedding Model</label>
-                  <select
-                    value={embeddingModel}
-                    onChange={(e) => setEmbeddingModel(e.target.value)}
-                    className="w-full p-2.5 bg-white border border-slate-300 rounded-xl font-medium outline-none focus:border-royal-600"
-                  >
-                    <option value="BAAI/bge-small-en-v1.5">BAAI/bge-small-en-v1.5 (Recommended Local BGE Model)</option>
-                    <option value="sentence-transformers/all-MiniLM-L6-v2">sentence-transformers/all-MiniLM-L6-v2</option>
-                  </select>
-                </div>
-
-                <div>
                   <div className="flex justify-between font-semibold text-slate-700 mb-1">
-                    <span>Retrieval Candidate Top-K ({topK} Passages)</span>
+                    <span>Supporting Passages per Answer ({topK} Passages)</span>
                   </div>
                   <input
                     type="range"
@@ -110,11 +97,11 @@ export default function SettingsPage() {
                   <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
                     <input
                       type="checkbox"
-                      checked={enableReranker}
-                      onChange={(e) => setEnableReranker(e.target.checked)}
+                      checked={enablePrecisionFilter}
+                      onChange={(e) => setEnablePrecisionFilter(e.target.checked)}
                       className="rounded text-royal-600 focus:ring-royal-500"
                     />
-                    Enable Cross-Encoder Reranking (`bge-reranker-base`)
+                    Enable strict precision passage filtering
                   </label>
                 </div>
               </div>
@@ -123,7 +110,7 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between pt-4">
               {saved ? (
                 <span className="text-xs font-bold text-emerald-600">
-                  Configuration settings saved!
+                  Preferences saved!
                 </span>
               ) : <span />}
 

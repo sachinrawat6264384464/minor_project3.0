@@ -60,11 +60,11 @@ export default function ChatEntryPage() {
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto p-8 items-center justify-center">
         {loading ? (
-          <p className="text-sm text-slate-600 font-medium">Loading RAG Research Chat...</p>
+          <p className="text-sm text-slate-600 font-medium">Loading Research Chat...</p>
         ) : authRequired ? (
           <div className="glass-royal-card max-w-md w-full p-8 rounded-2xl text-center space-y-4">
             <h1 className="text-xl font-bold text-slate-900">Sign In Required</h1>
-            <p className="text-xs text-slate-600">Sign in first to access your RAG Research Chatbot and vector-indexed papers.</p>
+            <p className="text-xs text-slate-600">Sign in first to access your Research Assistant Chat and saved papers.</p>
             <Link href="/?auth=login" className="inline-block px-5 py-2.5 rounded-xl bg-royal-600 text-white font-bold text-xs">
               Sign In
             </Link>
@@ -72,8 +72,8 @@ export default function ChatEntryPage() {
         ) : (
           <div className="glass-royal-card max-w-lg w-full p-8 rounded-2xl space-y-5">
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Start RAG Research Chat</h1>
-              <p className="text-xs text-slate-500 mt-1">Create a project workspace first, then upload PDFs or search &amp; embed papers to chat.</p>
+              <h1 className="text-xl font-bold text-slate-900">Start Research Chat</h1>
+              <p className="text-xs text-slate-500 mt-1">Create a project workspace first, then upload PDFs or search and save papers to chat.</p>
             </div>
 
             <form onSubmit={handleCreateAndOpenChat} className="space-y-3">
@@ -98,14 +98,14 @@ export default function ChatEntryPage() {
                 disabled={creating}
                 className="w-full py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm disabled:opacity-50"
               >
-                {creating ? "Creating Workspace..." : "Create Workspace & Open RAG Chat"}
+                {creating ? "Creating Workspace..." : "Create Workspace & Open Chat"}
               </button>
             </form>
 
             <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
               <span>Want to search online papers first?</span>
-              <Link href="/scholar-studio" className="font-bold text-royal-600 hover:underline">
-                Open Scholar Studio
+              <Link href="/papers" className="font-bold text-royal-600 hover:underline">
+                Open Paper Discovery
               </Link>
             </div>
           </div>

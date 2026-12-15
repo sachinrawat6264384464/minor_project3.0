@@ -64,7 +64,7 @@ export default function WorkspaceEntryPage() {
         ) : authRequired ? (
           <div className="glass-royal-card max-w-md w-full p-8 rounded-2xl text-center space-y-4">
             <h1 className="text-xl font-bold text-slate-900">Sign In Required</h1>
-            <p className="text-xs text-slate-600">Sign in first to manage your workspace PDFs and Vector DB papers.</p>
+            <p className="text-xs text-slate-600">Sign in first to manage your workspace PDFs and saved papers.</p>
             <Link href="/?auth=login" className="inline-block px-5 py-2.5 rounded-xl bg-royal-600 text-white font-bold text-xs">
               Sign In
             </Link>
@@ -72,8 +72,8 @@ export default function WorkspaceEntryPage() {
         ) : (
           <div className="glass-royal-card max-w-lg w-full p-8 rounded-2xl space-y-5">
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Create Workspace for PDFs &amp; Vector DB</h1>
-              <p className="text-xs text-slate-500 mt-1">Create a project workspace to upload PDFs, search papers, and store embeddings.</p>
+              <h1 className="text-xl font-bold text-slate-900">Create Workspace for PDFs &amp; Papers</h1>
+              <p className="text-xs text-slate-500 mt-1">Create a project workspace to upload PDFs, search papers, and organize your literature.</p>
             </div>
 
             <form onSubmit={handleCreateAndOpen} className="space-y-3">

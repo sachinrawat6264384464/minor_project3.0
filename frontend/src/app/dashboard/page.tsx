@@ -121,7 +121,7 @@ export default function DashboardPage() {
 
             <div className="glass-royal-card p-6 rounded-2xl">
               <div className="mb-3">
-                <span className="text-xs font-semibold text-slate-500 uppercase">Total Papers Indexed</span>
+                <span className="text-xs font-semibold text-slate-500 uppercase">Total Papers Saved</span>
               </div>
               <p className="text-3xl font-extrabold text-slate-900">{loading ? "—" : totalPapers}</p>
             </div>
@@ -143,7 +143,7 @@ export default function DashboardPage() {
             {!loading && !error && projects.length === 0 ? (
               <div className="glass-royal-card p-10 rounded-2xl text-center">
                 <p className="text-sm font-bold text-slate-800 mb-1">No Research Projects Found</p>
-                <p className="text-xs text-slate-500 mb-4">Create your first project workspace to start indexing papers and running Hybrid RAG queries.</p>
+                <p className="text-xs text-slate-500 mb-4">Create your first project workspace to save papers and ask research questions.</p>
                 <button
                   onClick={() => setShowCreateModal(true)}
                   className="px-4 py-2 rounded-xl bg-royal-600 text-white font-semibold text-xs inline-block"

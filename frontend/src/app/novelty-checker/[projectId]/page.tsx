@@ -1,10 +1,12 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import NoveltyCheckerClient from "@/components/novelty/NoveltyCheckerClient";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function ProjectNoveltyCheckerPage() {
-  const params = useParams();
-  const projectId = params?.projectId as string;
-  return <NoveltyCheckerClient projectId={projectId} />;
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/dashboard");
+  }, [router]);
+  return null;
 }

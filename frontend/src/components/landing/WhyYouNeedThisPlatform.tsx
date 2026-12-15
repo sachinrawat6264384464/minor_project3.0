@@ -72,10 +72,10 @@ export default function WhyYouNeedThisPlatform() {
 
     // 7 Widely spaced key neural concept anchors (engineered angular offsets to prevent overlapping)
     const keyAnchors = [
-      { label: "OpenAlex 250M+", phi: 0.8, theta: 0.4 },
-      { label: "PyMuPDF Stream", phi: 1.2, theta: 2.1 },
-      { label: "BM25 + Dense RRF", phi: 0.9, theta: 3.9 },
-      { label: "BGE 384d Latent", phi: 1.6, theta: 5.3 },
+      { label: "Global Discovery", phi: 0.8, theta: 0.4 },
+      { label: "Section Parsing", phi: 1.2, theta: 2.1 },
+      { label: "Deep Ranking", phi: 0.9, theta: 3.9 },
+      { label: "Concept Mapping", phi: 1.6, theta: 5.3 },
       { label: "Zero-Hallucination", phi: 2.0, theta: 1.2 },
       { label: "Counter-Evidence", phi: 2.3, theta: 3.2 },
       { label: "Novelty Index 95%", phi: 2.1, theta: 4.8 }
@@ -449,7 +449,7 @@ export default function WhyYouNeedThisPlatform() {
                     </span>
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Prevents you from wasting months on an idea that was already published last month. It automatically checks candidate gaps against global 2025/2026 publications via Google Scholar & OpenAlex.
+                    Prevents you from wasting months on an idea that was already published last month. It helps verify candidate gaps against recent scholarly publications.
                   </p>
                 </div>
               </div>
@@ -525,12 +525,12 @@ export default function WhyYouNeedThisPlatform() {
                 {/* Top Badge */}
                 <div className="absolute top-2.5 left-2.5 px-2.5 py-1 bg-black/85 backdrop-blur-md rounded-full text-[10px] font-mono font-bold text-white border border-white/30 flex items-center gap-1.5 shadow-md">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                  PyMuPDF 500-Word Ingestion Stream
+                  Structured PDF Section Stream
                 </div>
 
                 {/* Live Speed Indicator */}
                 <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 bg-black/85 backdrop-blur-md rounded text-[10px] font-mono text-slate-200 border border-white/30 shadow-md">
-                  Speed: <span className="text-white font-bold">120 Pages / Sec</span>
+                  Speed: <span className="text-white font-bold">Fast Page Mapping</span>
                 </div>
               </div>
 
@@ -540,7 +540,7 @@ export default function WhyYouNeedThisPlatform() {
                 <Sparkles className="w-4 h-4 text-cyan-400" />
               </h4>
               <p className="text-xs sm:text-sm text-slate-100 leading-relaxed font-normal">
-                PyMuPDF structurally indexes Abstract, Methodology, Findings, and Limitations. Preserves paragraph hierarchy and exact bounding boxes for effortless navigation.
+                Automatically indexes Abstract, Methodology, Findings, and Limitations. Preserves paragraph hierarchy and exact page boundaries for effortless citation lookup.
               </p>
             </div>
 
@@ -584,7 +584,7 @@ export default function WhyYouNeedThisPlatform() {
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
               </h4>
               <p className="text-xs sm:text-sm text-slate-100 leading-relaxed font-normal">
-                Cross-evaluates your proposed dissertation questions against 250M+ scholarly records across OpenAlex and Semantic Scholar so your publication is genuinely novel.
+                Cross-evaluates your proposed research questions against millions of indexed scholarly records so your thesis direction stays original and well-grounded.
               </p>
             </div>
 
@@ -683,10 +683,10 @@ export default function WhyYouNeedThisPlatform() {
             </Link>
 
             <Link
-              href="/scholar-studio"
+              href="/papers"
               className="px-6 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/25 font-bold text-xs uppercase tracking-wider transition flex items-center gap-2"
             >
-              <Search className="w-3.5 h-3.5" /> Discover Papers via SerpAPI
+              <Search className="w-3.5 h-3.5" /> Discover Research Papers
             </Link>
           </div>
         </div>

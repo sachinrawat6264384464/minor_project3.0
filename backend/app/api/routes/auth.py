@@ -67,11 +67,38 @@ def get_current_user(db: Session = Depends(get_db), token: Optional[str] = Depen
 
     raise credentials_exception
 
+ALLOWED_RBAC_ROLES = {"researcher", "student", "faculty", "admin"}
+
+
+def require_roles(*allowed_roles: str):
+    """FastAPI RBAC dependency ensuring the authenticated user holds one of the allowed roles."""
+    allowed = {r.lower() for r in allowed_roles}
+
+    def _role_checker(current_user: User = Depends(get_current_user)) -> User:
+        user_role = (current_user.role or "researcher").strip().lower()
+        if not current_user.is_active or user_role not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient role permissions for this resource.",
+            )
+        return current_user
+
+    return _role_checker
+
+
 def verify_project_ownership(db: Session, project_id: str, current_user: User) -> Project:
     """
-    Verify that a project exists and belongs to the authenticated user.
-    Raises 404 for both non-existent and unauthorized projects to prevent resource enumeration.
+    Verify RBAC role validity and strict per-user project ownership.
+    Raises 403 for invalid/inactive role and 404 for non-existent or unauthorized projects
+    to prevent cross-tenant resource enumeration.
     """
+    user_role = (current_user.role or "researcher").strip().lower()
+    if not current_user.is_active or user_role not in ALLOWED_RBAC_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Role authorization required for project access.",
+        )
+
     project = db.query(Project).filter(
         Project.id == project_id,
         Project.user_id == current_user.id,

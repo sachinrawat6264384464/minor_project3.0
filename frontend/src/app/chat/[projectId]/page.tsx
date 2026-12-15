@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
+import { setActiveWorkspaceId } from "@/lib/workspaceSession";
 import { Message, Citation, Project } from "@/types";
 
 export default function ResearchChatPage() {
@@ -31,7 +32,19 @@ export default function ResearchChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    setSelectedCitation(null);
+    setMessages([
+      {
+        id: "m-welcome",
+        conversation_id: "c1",
+        role: "assistant",
+        content: "Hello! I am your AI Research Assistant. Ask any academic question across your saved papers and I will answer with verifiable page citations.",
+        citations: [],
+        created_at: new Date().toISOString()
+      }
+    ]);
     if (projectId) {
+      setActiveWorkspaceId(projectId, false);
       fetchProjectInfo();
     } else {
       setApiError("No project selected. Please open a workspace from the Dashboard.");

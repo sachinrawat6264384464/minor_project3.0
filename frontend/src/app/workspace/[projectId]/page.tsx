@@ -6,6 +6,7 @@ import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, apiUpload, ApiError } from "@/lib/api";
+import { setActiveWorkspaceId } from "@/lib/workspaceSession";
 import { Paper, Project } from "@/types";
 
 export default function WorkspacePage() {
@@ -23,6 +24,7 @@ export default function WorkspacePage() {
 
   useEffect(() => {
     if (projectId) {
+      setActiveWorkspaceId(projectId, false);
       fetchProjectData();
       fetchPapers();
     }

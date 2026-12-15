@@ -1,11 +1,16 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import Link from "next/link";
 import { apiRequest, ApiError } from "@/lib/api";
-import { Project } from "@/types";
+import {
+  getActiveWorkspaceId,
+  setActiveWorkspaceId,
+  getDiscoveryStorageKey,
+} from "@/lib/workspaceSession";
+import { Paper, Project } from "@/types";
 
 interface ParsedSearch {
   cleanQuery: string;
@@ -78,12 +83,6 @@ function parseSearchQuery(rawQuery: string, explicitLimit: number | null = null)
   };
 }
 
-function getDiscoveryStorageKey(): string {
-  if (typeof window === "undefined") return "researchlens_discovery_state";
-  const token = localStorage.getItem("token") || "anon";
-  return `researchlens_discovery_state:${token.slice(-12)}`;
-}
-
 export default function GlobalPapersPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -100,54 +99,121 @@ export default function GlobalPapersPage() {
   } | null>(null);
   const [selectedIndices, setSelectedIndices] = useState<Record<number, boolean>>({});
   const [savedIndices, setSavedIndices] = useState<Record<number, boolean>>({});
+  const [savedPaperKeys, setSavedPaperKeys] = useState<Set<string>>(new Set());
   const [savingIdx, setSavingIdx] = useState<number | null>(null);
   const [batchSaving, setBatchSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
+  const hydratedProjectRef = useRef<string>("");
 
-  useEffect(() => {
-    let restoredProjectId = "";
-    try {
-      const raw = sessionStorage.getItem(getDiscoveryStorageKey());
-      if (raw) {
-        const saved = JSON.parse(raw);
-        if (typeof saved.query === "string") setQuery(saved.query);
-        if (typeof saved.source === "string") setSource(saved.source);
-        if (["auto", "5", "10", "15", "20"].includes(saved.limitOption)) {
-          setLimitOption(saved.limitOption);
+  const restoreStateForProject = useCallback((projectId: string) => {
+    hydratedProjectRef.current = "";
+    let nextQuery = "";
+    let nextSource = "all";
+    let nextLimitOption: "auto" | "5" | "10" | "15" | "20" = "auto";
+    let nextOpenAccessOnly = false;
+    let nextResults: any[] = [];
+    let nextMeta: { topic: string; requestedLimit: number; returnedCount: number } | null = null;
+    let nextSelected: Record<number, boolean> = {};
+    let nextSaved: Record<number, boolean> = {};
+    let nextStatus: string | null = null;
+
+    if (projectId) {
+      try {
+        const raw = sessionStorage.getItem(getDiscoveryStorageKey(projectId));
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (typeof saved.query === "string") nextQuery = saved.query;
+          if (typeof saved.source === "string") nextSource = saved.source;
+          if (["auto", "5", "10", "15", "20"].includes(saved.limitOption)) {
+            nextLimitOption = saved.limitOption;
+          }
+          if (typeof saved.openAccessOnly === "boolean") nextOpenAccessOnly = saved.openAccessOnly;
+          if (Array.isArray(saved.results)) nextResults = saved.results;
+          if (saved.lastSearchMeta) nextMeta = saved.lastSearchMeta;
+          if (saved.selectedIndices && typeof saved.selectedIndices === "object") {
+            nextSelected = saved.selectedIndices;
+          }
+          if (saved.savedIndices && typeof saved.savedIndices === "object") {
+            nextSaved = saved.savedIndices;
+          }
+          if (typeof saved.statusMessage === "string") nextStatus = saved.statusMessage;
         }
-        if (typeof saved.openAccessOnly === "boolean") setOpenAccessOnly(saved.openAccessOnly);
-        if (Array.isArray(saved.results)) setResults(saved.results);
-        if (saved.lastSearchMeta) setLastSearchMeta(saved.lastSearchMeta);
-        if (saved.selectedIndices && typeof saved.selectedIndices === "object") {
-          setSelectedIndices(saved.selectedIndices);
-        }
-        if (saved.savedIndices && typeof saved.savedIndices === "object") {
-          setSavedIndices(saved.savedIndices);
-        }
-        if (typeof saved.statusMessage === "string") setStatusMessage(saved.statusMessage);
-        if (typeof saved.selectedProjectId === "string") {
-          restoredProjectId = saved.selectedProjectId;
-          setSelectedProjectId(saved.selectedProjectId);
-        }
+      } catch {
+        // Ignore malformed cache
       }
-    } catch {
-      // Ignore malformed sessionStorage cache
-    } finally {
-      setHydrated(true);
     }
 
-    loadProjects(restoredProjectId);
+    setQuery(nextQuery);
+    setSource(nextSource);
+    setLimitOption(nextLimitOption);
+    setOpenAccessOnly(nextOpenAccessOnly);
+    setResults(nextResults);
+    setLastSearchMeta(nextMeta);
+    setSelectedIndices(nextSelected);
+    setSavedIndices(nextSaved);
+    setStatusMessage(nextStatus);
+    hydratedProjectRef.current = projectId;
+  }, []);
+
+  const fetchSavedPaperKeys = useCallback(async (projectId: string) => {
+    if (!projectId) {
+      setSavedPaperKeys(new Set());
+      return;
+    }
+    try {
+      const projectPapers = await apiRequest<Paper[]>(`/papers/project/${projectId}`);
+      const keys = new Set<string>();
+      for (const p of projectPapers) {
+        if (p.doi) keys.add(`doi:${p.doi.trim().toLowerCase()}`);
+        if (p.title) keys.add(`title:${p.title.trim().toLowerCase()}`);
+      }
+      setSavedPaperKeys(keys);
+    } catch {
+      setSavedPaperKeys(new Set());
+    }
+  }, []);
+
+  const loadProjects = useCallback(async (preferredProjectId = "") => {
+    try {
+      const data = await apiRequest<Project[]>("/projects");
+      setProjects(data);
+      if (data.length > 0) {
+        const storedId = preferredProjectId || getActiveWorkspaceId();
+        const resolved =
+          (storedId && data.find((p) => p.id === storedId)) || data[0];
+        setSelectedProjectId(resolved.id);
+        setActiveWorkspaceId(resolved.id, false);
+      } else {
+        setSelectedProjectId("");
+      }
+    } catch {
+      setProjects([]);
+      setSelectedProjectId("");
+    }
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    loadProjects();
+  }, [loadProjects]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      restoreStateForProject("");
+      setSavedPaperKeys(new Set());
+      return;
+    }
+    setActiveWorkspaceId(selectedProjectId, false);
+    restoreStateForProject(selectedProjectId);
+    fetchSavedPaperKeys(selectedProjectId);
+  }, [selectedProjectId, restoreStateForProject, fetchSavedPaperKeys]);
+
+  useEffect(() => {
+    if (!selectedProjectId || hydratedProjectRef.current !== selectedProjectId) return;
     try {
       sessionStorage.setItem(
-        getDiscoveryStorageKey(),
+        getDiscoveryStorageKey(selectedProjectId),
         JSON.stringify({
-          selectedProjectId,
           query,
           source,
           limitOption,
@@ -163,7 +229,6 @@ export default function GlobalPapersPage() {
       // Ignore storage quota errors
     }
   }, [
-    hydrated,
     selectedProjectId,
     query,
     source,
@@ -175,21 +240,6 @@ export default function GlobalPapersPage() {
     savedIndices,
     statusMessage,
   ]);
-
-  const loadProjects = async (preferredProjectId = "") => {
-    try {
-      const data = await apiRequest<Project[]>("/projects");
-      setProjects(data);
-      if (data.length > 0) {
-        const hasPreferred = preferredProjectId && data.some((p) => p.id === preferredProjectId);
-        if (!hasPreferred) {
-          setSelectedProjectId((prev) => (prev && data.some((p) => p.id === prev) ? prev : data[0].id));
-        }
-      }
-    } catch {
-      setProjects([]);
-    }
-  };
 
   const handleClearResults = () => {
     setResults([]);
@@ -211,6 +261,7 @@ export default function GlobalPapersPage() {
     });
     setProjects([created]);
     setSelectedProjectId(created.id);
+    setActiveWorkspaceId(created.id, true);
     return created.id;
   };
 
@@ -309,7 +360,8 @@ export default function GlobalPapersPage() {
       `${resp.count || items.length} paper(s) processed and saved to your workspace.`
     );
     await loadProjects(projectId);
-    window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId } }));
+    await fetchSavedPaperKeys(projectId);
+    setActiveWorkspaceId(projectId, true);
   };
 
   const handleSaveSingle = async (item: any, idx: number) => {
@@ -380,9 +432,7 @@ export default function GlobalPapersPage() {
                   onChange={(e) => {
                     const nextId = e.target.value;
                     setSelectedProjectId(nextId);
-                    window.dispatchEvent(
-                      new CustomEvent("researchlens:workspace-updated", { detail: { projectId: nextId } })
-                    );
+                    setActiveWorkspaceId(nextId, true);
                   }}
                   className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer w-full sm:w-auto"
                 >
@@ -545,7 +595,15 @@ export default function GlobalPapersPage() {
 
           {/* Results List */}
           <div className="space-y-4">
-            {results.map((item, idx) => (
+            {results.map((item, idx) => {
+              const itemDoiKey = item.doi ? `doi:${String(item.doi).trim().toLowerCase()}` : "";
+              const itemTitleKey = item.title ? `title:${String(item.title).trim().toLowerCase()}` : "";
+              const isSavedInWorkspace =
+                Boolean(savedIndices[idx]) ||
+                (itemDoiKey !== "" && savedPaperKeys.has(itemDoiKey)) ||
+                (itemTitleKey !== "" && savedPaperKeys.has(itemTitleKey));
+
+              return (
               <div key={idx} className="glass-royal-card p-4 sm:p-6 rounded-2xl flex flex-col md:flex-row items-start justify-between gap-4">
                 <div className="flex items-start gap-3 flex-1 min-w-0">
                   <input
@@ -589,14 +647,14 @@ export default function GlobalPapersPage() {
                 <div className="flex flex-wrap sm:flex-col gap-2 w-full md:w-auto">
                   <button
                     onClick={() => handleSaveSingle(item, idx)}
-                    disabled={savingIdx === idx || savedIndices[idx]}
+                    disabled={savingIdx === idx || isSavedInWorkspace}
                     className={`px-4 py-2 rounded-xl font-semibold text-xs whitespace-nowrap ${
-                      savedIndices[idx]
+                      isSavedInWorkspace
                         ? "bg-emerald-600 text-white"
                         : "bg-royal-600 hover:bg-royal-700 text-white shadow-royal"
                     } disabled:opacity-70`}
                   >
-                    {savedIndices[idx]
+                    {isSavedInWorkspace
                       ? "Saved to Workspace"
                       : savingIdx === idx
                       ? "Saving..."
@@ -624,7 +682,8 @@ export default function GlobalPapersPage() {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </main>
       </div>

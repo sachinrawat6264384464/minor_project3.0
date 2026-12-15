@@ -5,6 +5,7 @@ import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
+import { setActiveWorkspaceId } from "@/lib/workspaceSession";
 import { Project } from "@/types";
 
 export default function DashboardPage() {
@@ -57,6 +58,7 @@ export default function DashboardPage() {
         })
       });
       setProjects([newProj, ...projects]);
+      setActiveWorkspaceId(newProj.id, true);
       setShowCreateModal(false);
       setTitle("");
       setTopic("");

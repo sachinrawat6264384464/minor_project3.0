@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api";
+import { getActiveWorkspaceId, setActiveWorkspaceId } from "@/lib/workspaceSession";
 import { Project } from "@/types";
 
 interface SidebarProps {
@@ -35,11 +36,13 @@ export default function Sidebar({ projectId }: SidebarProps) {
     try {
       const data = await apiRequest<Project[]>("/projects");
       setProjects(data);
-      const targetId = projectId || preferredId;
+      const storedActiveId = getActiveWorkspaceId();
+      const targetId = projectId || preferredId || storedActiveId;
       if (targetId) {
         const found = data.find((p) => p.id === targetId);
         if (found) {
           setActiveProject(found);
+          setActiveWorkspaceId(found.id, false);
           return;
         }
       }
@@ -47,8 +50,12 @@ export default function Sidebar({ projectId }: SidebarProps) {
         setActiveProject((prev) => {
           if (prev) {
             const refreshed = data.find((p) => p.id === prev.id);
-            if (refreshed) return refreshed;
+            if (refreshed) {
+              setActiveWorkspaceId(refreshed.id, false);
+              return refreshed;
+            }
           }
+          setActiveWorkspaceId(data[0].id, false);
           return data[0];
         });
       } else {
@@ -196,6 +203,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
                     key={p.id}
                     onClick={() => {
                       setActiveProject(p);
+                      setActiveWorkspaceId(p.id, true);
                       setShowProjectDropdown(false);
                       setMobileOpen(false);
                       router.push(`/workspace/${p.id}`);

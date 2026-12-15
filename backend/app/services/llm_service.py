@@ -91,6 +91,77 @@ class LLMService:
             }
         ]
 
+    def _detect_language_profile(self, query: str) -> Dict[str, Any]:
+        """Detect language/script for query translation and same-language answer generation."""
+        q = (query or "").strip()
+        if re.search(r"[\u0900-\u097F]", q):
+            return {
+                "name": "Hindi (Devanagari)",
+                "needs_english_search": True,
+                "insufficient": "आपकी वर्कस्पेस में मौजूद पेपर्स में इस प्रश्न का उत्तर देने के लिए पर्याप्त जानकारी उपलब्ध नहीं है। कृपया संबंधित रिसर्च पेपर अपलोड या सेव करें।",
+            }
+        if re.search(r"[^\x00-\x7F]", q):
+            return {
+                "name": "the exact same language and script as the user's question",
+                "needs_english_search": True,
+                "insufficient": "Insufficient evidence found in the saved papers in your workspace to answer this question accurately.",
+            }
+        hinglish_hits = len(re.findall(
+            r"(?i)\b(?:kya|kaise|kaun|kyu|kyun|batao|bata|samjhao|isme|esme|iske|konse|konsa|mujhe|muje|mein|hai|hain|aur|nahi|karo|karke|pe|par|chahiye|dikhao)\b",
+            q,
+        ))
+        if hinglish_hits >= 2:
+            return {
+                "name": "Hinglish (clear Roman Hindi + English technical terms)",
+                "needs_english_search": True,
+                "insufficient": "Aapke workspace ke saved papers me is sawal ka jawab dene ke liye sufficient evidence nahi mila. Kripya relevant paper upload ya save karein.",
+            }
+        return {
+            "name": "the exact same language as the user's question (English)",
+            "needs_english_search": False,
+            "insufficient": "Insufficient evidence found in the indexed paper collection to answer this question accurately.",
+        }
+
+    async def prepare_retrieval_query(self, query: str, provider_override: Optional[str] = None) -> str:
+        """
+        Convert non-English or Hinglish questions into English academic search keywords
+        for English vector + full-text retrieval while keeping the user's original query for answering.
+        """
+        profile = self._detect_language_profile(query)
+        if not profile["needs_english_search"]:
+            return query
+
+        target_provider = provider_override or self.provider
+        sys_p = "Extract 4 to 8 concise English academic search keywords for this research question. Output ONLY the keywords on one line, no explanation."
+        usr_p = f"Question: {query}"
+
+        translated: Optional[str] = None
+        try:
+            if target_provider == "gemini" and self.gemini_api_key:
+                translated = await self._call_gemini(sys_p, usr_p)
+            elif target_provider == "groq" and self.groq_api_key:
+                translated = await self._call_groq(sys_p, usr_p)
+            elif target_provider == "openai" and self.openai_api_key:
+                from openai import AsyncOpenAI
+                client = AsyncOpenAI(api_key=self.openai_api_key)
+                resp = await client.chat.completions.create(
+                    model=self.openai_model,
+                    messages=[{"role": "system", "content": sys_p}, {"role": "user", "content": usr_p}],
+                    temperature=0.0,
+                    max_tokens=40,
+                )
+                translated = resp.choices[0].message.content
+            elif target_provider == "ollama":
+                translated = await self._call_ollama(sys_p, usr_p, max_tokens=45)
+        except Exception:
+            translated = None
+
+        if translated:
+            clean = re.sub(r"\s+", " ", translated).strip().strip('"\'')
+            if clean and len(clean) >= 3:
+                return f"{clean} {query}"
+        return query
+
     async def generate_grounded_answer(
         self,
         query: str,
@@ -101,29 +172,52 @@ class LLMService:
         Generate answer grounded strictly in retrieved passages using the active provider
         (OpenAI, Google Gemini, Groq, or Ollama) with robust fallback.
         """
+        lang_profile = self._detect_language_profile(query)
+
         if not retrieved_passages:
             return {
-                "answer": "Insufficient evidence found in the indexed paper collection to answer this question accurately.",
-                "citations": []
+                "answer": lang_profile["insufficient"],
+                "citations": [],
+                "insufficient_evidence": True,
+            }
+
+        # Check ground-truth semantic + lexical support before synthesis (FR-05)
+        q_tokens = set(re.findall(r"[a-z0-9]{3,}", (query or "").lower())) - {
+            "what", "which", "where", "when", "these", "those", "there", "their", "about", "paper", "papers"
+        }
+        max_dense = max((float(p.get("dense_score") or 0.0) for p in retrieved_passages), default=0.0)
+        max_sparse = max((float(p.get("sparse_score") or 0.0) for p in retrieved_passages), default=0.0)
+        has_token_overlap = any(
+            bool(q_tokens & set(re.findall(r"[a-z0-9]{3,}", str(p.get("content", "")).lower())))
+            for p in retrieved_passages
+        ) if q_tokens else True
+        weak_evidence = (not lang_profile["needs_english_search"]) and (not has_token_overlap) and (max_dense < 0.22) and (max_sparse <= 0.0)
+        if weak_evidence:
+            return {
+                "answer": lang_profile["insufficient"],
+                "citations": [],
+                "insufficient_evidence": True,
             }
 
         target_provider = provider_override or self.provider
-        max_passage_chars = 900 if target_provider == "ollama" else 1600
+        max_passage_chars = 1100 if target_provider == "ollama" else 1600
 
         context_str = "\n\n".join([
-            f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')}]\n{str(p.get('content', ''))[:max_passage_chars]}"
+            f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')} | Paragraph #{p.get('paragraph_number') or ((p.get('chunk_index') or 0) + 1)}]\n{str(p.get('content', ''))[:max_passage_chars]}"
             for i, p in enumerate(retrieved_passages)
         ])
 
         system_prompt = (
-            "You are a principal academic research scientist and peer-reviewer. "
-            "Answer the user query strictly using the provided context passages. "
-            "Do not hallucinate facts or citations. Every claim must reference the passage numbers [Source X]. "
-            "If the provided context does not contain sufficient evidence, explicitly state that evidence is insufficient. "
-            "Always respond in clear, concise academic English."
+            "You are a helpful, rigorous Academic Research Assistant.\n"
+            "STRICT RULES:\n"
+            "1. GROUNDING ONLY: Answer ONLY using facts explicitly present in the Retrieved Academic Context below. Do NOT invent claims, datasets, metrics, or outside knowledge.\n"
+            "2. INSUFFICIENT EVIDENCE: If the provided passages do not answer the question, clearly say that the workspace papers do not contain that information.\n"
+            f"3. LANGUAGE MIRRORING: Respond strictly in {lang_profile['name']}. Keep technical terms accurate while matching the user's language.\n"
+            "4. CLEAN STRUCTURE & FORMATTING: Use clean Markdown headings (### Heading), blank lines between sections, bold key terms, and crisp bullet points.\n"
+            "5. PAGE & PARAGRAPH CITATIONS: Support every key point with exact source tags showing Source number, Page, Section, and Paragraph, e.g. [Source 1 — Page 2, Section: Abstract, Paragraph #1]."
         )
 
-        user_prompt = f"User Query: {query}\n\nRetrieved Academic Context:\n{context_str}"
+        user_prompt = f"User Question: {query}\n\nRetrieved Academic Context:\n{context_str}"
 
         # Build ordered provider attempt list: preferred provider first, then other configured cloud providers
         ordered_providers: List[str] = []
@@ -173,6 +267,16 @@ class LLMService:
                     print(f"Ollama call error: {type(e).__name__}: {e}.")
 
         # 5. Deterministic fallback synthesis
+        if weak_evidence:
+            return {
+                "answer": (
+                    "Insufficient evidence found in the indexed paper collection to verify or answer this question.\n\n"
+                    f"None of the {len(retrieved_passages)} retrieved passages contain strong lexical or semantic support for '{query}'."
+                ),
+                "provider": "deterministic-offline",
+                "insufficient_evidence": True,
+            }
+
         synthesis_lines = [
             f"Based on the analysis of {len(retrieved_passages)} retrieved passages from your indexed collection:\n",
         ]
@@ -188,7 +292,7 @@ class LLMService:
             "Refer to the source citations below for full section context."
         )
 
-        return {"answer": "\n".join(synthesis_lines), "provider": "deterministic-offline"}
+        return {"answer": "\n".join(synthesis_lines), "provider": "deterministic-offline", "insufficient_evidence": False}
 
     def has_configured_provider(self, provider_override: Optional[str] = None) -> bool:
         target = provider_override or self._default_provider
@@ -412,22 +516,26 @@ class LLMService:
                 print(f"Groq API returned {resp.status_code}: {resp.text}")
                 return None
 
-    async def _call_ollama(self, system_prompt: str, user_prompt: str) -> Optional[str]:
-        """Call local Ollama REST API."""
-        url = f"{self.ollama_base_url.rstrip('/')}/api/generate"
+    async def _call_ollama(self, system_prompt: str, user_prompt: str, max_tokens: int = 550) -> Optional[str]:
+        """Call local Ollama REST /api/chat endpoint so chat templates & multilingual rules work cleanly."""
+        url = f"{self.ollama_base_url.rstrip('/')}/api/chat"
         payload = {
             "model": self.ollama_model,
-            "prompt": f"{system_prompt}\n\n{user_prompt}",
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
             "stream": False,
             "keep_alive": "15m",
-            "options": {"temperature": 0.2, "num_predict": 320},
+            "options": {"temperature": 0.2, "num_predict": max_tokens},
         }
         async with self._get_ollama_lock():
             async with httpx.AsyncClient(timeout=120.0) as client:
                 resp = await client.post(url, json=payload)
                 if resp.status_code == 200:
                     data = resp.json()
-                    return data.get("response")
+                    msg = data.get("message") or {}
+                    return msg.get("content") or data.get("response")
                 return None
 
 llm_service = LLMService()

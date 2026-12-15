@@ -43,6 +43,7 @@ export interface Citation {
   year?: number;
   doi?: string;
   page_number?: number;
+  paragraph_number?: number;
   section_name?: string;
   excerpt: string;
 }

@@ -136,11 +136,14 @@ async def assistant_chat(
             }
 
         effective_provider = data.provider or llm_service.get_user_provider(current_user.id)
+        search_query = await llm_service.prepare_retrieval_query(
+            data.message, provider_override=effective_provider
+        )
         chunks = await run_in_threadpool(
             rag_orchestrator.retrieve_context,
             db=db,
             project_id=project.id,
-            query=data.message,
+            query=search_query,
             strategy="hybrid",
             top_k=3 if effective_provider == "ollama" else 4,
         )
@@ -155,7 +158,7 @@ async def assistant_chat(
                 "id": f"asst-{project.id}",
                 "role": "assistant",
                 "content": llm_res.get("answer", ""),
-                "citations": citations
+                "citations": [] if llm_res.get("insufficient_evidence") else citations
             }
 
     return {
@@ -214,28 +217,33 @@ async def chat_with_collection(
         db.refresh(assistant_msg)
         return assistant_msg
 
-    # 3. Retrieve Relevant Chunks via RAG Pipeline (in threadpool so concurrent requests never stall)
+    # 3. Retrieve Relevant Chunks via RAG Pipeline (with multilingual keyword normalization + threadpool)
     user_prefs = current_user.preferences if isinstance(current_user.preferences, dict) else {}
     pref_top_k = int(user_prefs.get("top_k", 5) or 5)
     top_k_val = min(pref_top_k, 3) if effective_provider == "ollama" else max(3, min(15, pref_top_k))
+    search_query = await llm_service.prepare_retrieval_query(
+        chat_in.message, provider_override=effective_provider
+    )
     chunks = await run_in_threadpool(
         rag_orchestrator.retrieve_context,
         db=db,
         project_id=project.id,
-        query=chat_in.message,
+        query=search_query,
         paper_ids=chat_in.paper_ids,
         strategy=chat_in.strategy or "hybrid",
         top_k=top_k_val,
     )
 
     if not chunks:
+        no_match_res = await llm_service.generate_grounded_answer(
+            query=chat_in.message,
+            retrieved_passages=[],
+            provider_override=effective_provider,
+        )
         assistant_msg = Message(
             conversation_id=conversation.id,
             role="assistant",
-            content=(
-                "No matching passages were found in your indexed papers for that question.\n\n"
-                "Try using specific keywords, method names, dataset names, or topics from the papers saved in your workspace."
-            ),
+            content=no_match_res["answer"],
             citations=[]
         )
         db.add(assistant_msg)
@@ -258,7 +266,7 @@ async def chat_with_collection(
         conversation_id=conversation.id,
         role="assistant",
         content=llm_res["answer"],
-        citations=citations
+        citations=[] if llm_res.get("insufficient_evidence") else citations
     )
     db.add(assistant_msg)
     db.commit()

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
+import ReactMarkdown from "react-markdown";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
@@ -274,9 +275,66 @@ export default function ResearchChatPage() {
                     </div>
 
                     {/* Content */}
-                    <div className="whitespace-pre-line text-[13px] leading-relaxed">
-                      {msg.content}
-                    </div>
+                    {msg.role === "assistant" ? (
+                      <div className="text-[13px] leading-relaxed text-slate-800 space-y-2.5">
+                        <ReactMarkdown
+                          components={{
+                            h1: ({ children }) => (
+                              <h2 className="text-base font-extrabold text-slate-900 mt-3 mb-1.5 border-b border-slate-100 pb-1">
+                                {children}
+                              </h2>
+                            ),
+                            h2: ({ children }) => (
+                              <h3 className="text-sm font-extrabold text-slate-900 mt-3 mb-1.5">
+                                {children}
+                              </h3>
+                            ),
+                            h3: ({ children }) => (
+                              <h4 className="text-[13px] font-bold text-slate-900 mt-2.5 mb-1">
+                                {children}
+                              </h4>
+                            ),
+                            p: ({ children }) => (
+                              <p className="leading-relaxed mb-2 last:mb-0 text-slate-800">
+                                {children}
+                              </p>
+                            ),
+                            strong: ({ children }) => (
+                              <strong className="font-bold text-slate-950">{children}</strong>
+                            ),
+                            ul: ({ children }) => (
+                              <ul className="list-disc pl-5 space-y-1.5 my-2 text-slate-800">
+                                {children}
+                              </ul>
+                            ),
+                            ol: ({ children }) => (
+                              <ol className="list-decimal pl-5 space-y-2 my-2 text-slate-800">
+                                {children}
+                              </ol>
+                            ),
+                            li: ({ children }) => (
+                              <li className="leading-relaxed pl-0.5">{children}</li>
+                            ),
+                            code: ({ children }) => (
+                              <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 text-[11px] font-semibold">
+                                {children}
+                              </code>
+                            ),
+                            blockquote: ({ children }) => (
+                              <blockquote className="border-l-2 border-royal-400 pl-3 italic text-slate-600 my-2">
+                                {children}
+                              </blockquote>
+                            ),
+                          }}
+                        >
+                          {msg.content}
+                        </ReactMarkdown>
+                      </div>
+                    ) : (
+                      <div className="whitespace-pre-line text-[13px] leading-relaxed">
+                        {msg.content}
+                      </div>
+                    )}
 
                     {/* Verifiable Citation Cards */}
                     {msg.citations && msg.citations.length > 0 && (
@@ -306,10 +364,15 @@ export default function ResearchChatPage() {
                                 <span className="font-bold text-slate-900 block text-xs truncate">
                                   {c.title}
                                 </span>
-                                <div className="flex items-center gap-2 mt-0.5 text-[10px] text-slate-500">
-                                  <span className="font-bold text-royal-700 bg-royal-100 px-1.5 py-0.2 rounded">
-                                    Page {c.page_number}
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-slate-500">
+                                  <span className="font-bold text-royal-700 bg-royal-100 px-1.5 py-0.5 rounded">
+                                    Page {c.page_number ?? 1}
                                   </span>
+                                  {c.paragraph_number && (
+                                    <span className="font-semibold text-slate-700 bg-white border border-slate-200 px-1.5 py-0.5 rounded">
+                                      Para #{c.paragraph_number}
+                                    </span>
+                                  )}
                                   <span className="truncate">{c.section_name}</span>
                                 </div>
                               </div>
@@ -396,10 +459,11 @@ export default function ResearchChatPage() {
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                        Page Provenance
+                        Page &amp; Paragraph
                       </span>
                       <span className="font-extrabold text-royal-600 text-sm">
-                        Page {selectedCitation.page_number}
+                        Page {selectedCitation.page_number ?? 1}
+                        {selectedCitation.paragraph_number ? ` • Para #${selectedCitation.paragraph_number}` : ""}
                       </span>
                     </div>
                     <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">

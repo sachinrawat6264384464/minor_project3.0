@@ -154,12 +154,12 @@ export default function ResearchChatPage() {
           {/* Main Chat Interface */}
           <div className="flex-1 flex flex-col justify-between overflow-hidden bg-white/60 backdrop-blur-md">
             {/* Top Workspace Header Bar */}
-            <div className="flex flex-wrap items-center justify-between px-6 py-3.5 bg-white border-b border-slate-200/80 shadow-xs gap-3 z-10">
-              <div>
-                <h1 className="font-bold text-slate-900 text-sm tracking-tight">
+            <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-3 bg-white border-b border-slate-200/80 shadow-xs gap-2 z-10">
+              <div className="min-w-0">
+                <h1 className="font-bold text-slate-900 text-xs sm:text-sm tracking-tight">
                   Research Assistant Chat
                 </h1>
-                <p className="text-[11px] text-slate-500 truncate max-w-md">
+                <p className="text-[10px] sm:text-[11px] text-slate-500 truncate max-w-[220px] sm:max-w-md">
                   {project?.title || "Workspace"} • {project?.paper_count ?? 0} papers in workspace
                 </p>
               </div>
@@ -177,7 +177,7 @@ export default function ResearchChatPage() {
             </div>
 
             {/* Messages Scroll Area */}
-            <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+            <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
               {apiError && (
                 <div className="max-w-4xl mx-auto p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
                   {apiError}
@@ -185,24 +185,24 @@ export default function ResearchChatPage() {
               )}
               {/* Hero Banner when conversation is fresh */}
               {messages.length <= 1 && (
-                <div className="max-w-3xl mx-auto my-6 text-center space-y-4">
+                <div className="max-w-3xl mx-auto my-3 sm:my-6 text-center space-y-3 sm:space-y-4">
                   <div>
-                    <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                    <h2 className="text-base sm:text-xl font-black text-slate-900 tracking-tight">
                       Research Literature Q&amp;A Assistant
                     </h2>
-                    <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 leading-relaxed">
+                    <p className="text-[11px] sm:text-xs text-slate-500 max-w-md mx-auto mt-1 leading-relaxed">
                       Ask questions across your saved papers. Answers include verifiable page-level citations.
                     </p>
                   </div>
 
                   {/* Starter Prompt Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-left">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 sm:pt-2 text-left">
                     {starterPrompts.map((item, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => handleSendMessage(item.prompt)}
-                        className="p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-royal-400 hover:shadow-card transition group text-xs"
+                        className="p-3 sm:p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-royal-400 hover:shadow-card transition group text-xs"
                       >
                         <span className="font-bold text-slate-800 block mb-0.5 group-hover:text-royal-600 transition">
                           {item.label}
@@ -220,14 +220,14 @@ export default function ResearchChatPage() {
               {messages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={`flex items-start gap-3.5 max-w-4xl mx-auto ${
+                  className={`flex items-start gap-2.5 sm:gap-3.5 max-w-4xl mx-auto ${
                     msg.role === "user" ? "flex-row-reverse" : "flex-row"
                   }`}
                 >
                   {/* Message Bubble Card */}
-                  <div className={`flex-1 rounded-2xl p-5 text-sm leading-relaxed transition ${
+                  <div className={`flex-1 rounded-2xl p-3.5 sm:p-5 text-xs sm:text-sm leading-relaxed transition min-w-0 ${
                     msg.role === "user"
-                      ? "bg-gradient-to-r from-royal-700 to-royal-600 text-white rounded-tr-xs shadow-md max-w-xl ml-auto"
+                      ? "bg-gradient-to-r from-royal-700 to-royal-600 text-white rounded-tr-xs shadow-md max-w-[88%] sm:max-w-xl ml-auto"
                       : "bg-white border border-slate-200/90 text-slate-800 rounded-tl-xs shadow-xs"
                   }`}>
                     {/* Header info */}
@@ -312,31 +312,31 @@ export default function ResearchChatPage() {
             </div>
 
             {/* Floating Bottom Input Bar */}
-            <div className="p-4 bg-gradient-to-t from-white via-white to-transparent">
+            <div className="p-2.5 sm:p-4 bg-gradient-to-t from-white via-white to-transparent">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSendMessage();
                 }}
-                className="max-w-4xl mx-auto bg-white border border-slate-300/80 rounded-2xl shadow-card focus-within:border-royal-500 focus-within:ring-4 focus-within:ring-royal-100 transition p-2 flex items-center gap-2"
+                className="max-w-4xl mx-auto bg-white border border-slate-300/80 rounded-2xl shadow-card focus-within:border-royal-500 focus-within:ring-4 focus-within:ring-royal-100 transition p-1.5 sm:p-2 flex items-center gap-2"
               >
                 <input
                   type="text"
                   value={inputMsg}
                   onChange={(e) => setInputMsg(e.target.value)}
-                  placeholder="Ask any research question across your indexed papers (e.g. What are the reported limitations of Seed AI?)..."
-                  className="flex-1 px-3 py-2 text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none bg-transparent"
+                  placeholder="Ask a research question across your saved papers..."
+                  className="flex-1 min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none bg-transparent"
                   disabled={loading}
                 />
                 <button
                   type="submit"
                   disabled={loading || !inputMsg.trim()}
-                  className="px-4 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                 >
                   Send
                 </button>
               </form>
-              <p className="text-center text-[10px] text-slate-400 mt-2">
+              <p className="text-center text-[10px] text-slate-400 mt-1.5 sm:mt-2">
                 All responses are grounded in the research papers saved in your workspace.
               </p>
             </div>
@@ -344,7 +344,7 @@ export default function ResearchChatPage() {
 
           {/* Evidence Inspector Side Drawer */}
           {selectedCitation && (
-            <div className="w-full lg:w-96 bg-white border-l border-slate-200 p-6 overflow-y-auto flex flex-col justify-between shadow-lg z-20">
+            <div className="fixed inset-0 z-40 lg:static lg:inset-auto w-full lg:w-96 bg-white border-l border-slate-200 p-4 sm:p-6 overflow-y-auto flex flex-col justify-between shadow-lg">
               <div className="space-y-5">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">

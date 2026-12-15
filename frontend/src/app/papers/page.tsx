@@ -4,7 +4,6 @@ import { useState, useEffect, useMemo } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import Link from "next/link";
-import { Search, Copy, Check, X } from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 
@@ -363,17 +362,17 @@ export default function GlobalPapersPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
-        <main className="p-8 max-w-7xl mx-auto w-full">
+        <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
           {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-6 border-b border-royal-border">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8 pb-4 sm:pb-6 border-b border-royal-border">
             <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Research Paper Discovery</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Research Paper Discovery</h1>
               <p className="text-xs text-slate-500 mt-1">
                 Search academic papers, select results, and save them directly into your workspace for AI Q&amp;A.
               </p>
             </div>
 
-            <div className="bg-white px-4 py-2.5 rounded-xl border border-royal-border shadow-sm self-start md:self-auto">
+            <div className="bg-white px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl border border-royal-border shadow-sm self-start md:self-auto w-full sm:w-auto">
               <div className="text-left">
                 <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Target Workspace</span>
                 <select
@@ -385,7 +384,7 @@ export default function GlobalPapersPage() {
                       new CustomEvent("researchlens:workspace-updated", { detail: { projectId: nextId } })
                     );
                   }}
-                  className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                  className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer w-full sm:w-auto"
                 >
                   {projects.length === 0 ? (
                     <option value="">Auto-create workspace on save</option>
@@ -416,25 +415,24 @@ export default function GlobalPapersPage() {
           )}
 
           {/* Search Bar & Filters Form */}
-          <form onSubmit={handleSearch} className="glass-royal-card p-6 rounded-2xl mb-8 space-y-4">
-            <div className="flex gap-3">
-              <div className="flex-1 flex items-center gap-2 bg-white border border-slate-300 px-4 py-2.5 rounded-xl focus-within:border-royal-600">
-                <Search className="w-4 h-4 text-slate-400 shrink-0" />
+          <form onSubmit={handleSearch} className="glass-royal-card p-4 sm:p-6 rounded-2xl mb-6 sm:mb-8 space-y-4">
+            <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
+              <div className="flex-1 flex items-center gap-2 bg-white border border-slate-300 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl focus-within:border-royal-600 min-w-0">
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search by topic or ask naturally (e.g. 'give me 5 health care papers' or 'Vision Transformers')..."
-                  className="w-full bg-transparent border-none outline-none text-sm text-slate-800 placeholder-slate-400 font-medium select-text"
+                  placeholder="Search by topic or ask naturally (e.g. 'give me 5 health care papers')..."
+                  className="w-full min-w-0 bg-transparent border-none outline-none text-xs sm:text-sm text-slate-800 placeholder-slate-400 font-medium select-text"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery("")}
                     title="Clear search input"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+                    className="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors shrink-0"
                   >
-                    <X className="w-4 h-4" />
+                    Clear
                   </button>
                 )}
                 <button
@@ -442,18 +440,12 @@ export default function GlobalPapersPage() {
                   onClick={handleCopyQuery}
                   disabled={!query.trim()}
                   title="Copy search text"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
                 >
                   {copiedQuery ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span className="text-emerald-700">Copied</span>
-                    </>
+                    <span className="text-emerald-700">Copied</span>
                   ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
-                    </>
+                    <span>Copy</span>
                   )}
                 </button>
               </div>
@@ -461,13 +453,13 @@ export default function GlobalPapersPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="px-8 py-3 bg-royal-gradient hover:opacity-95 text-white font-bold text-sm rounded-xl shadow-royal"
+                className="w-full sm:w-auto px-5 py-2.5 sm:px-8 sm:py-3 bg-royal-gradient hover:opacity-95 text-white font-bold text-xs sm:text-sm rounded-xl shadow-royal shrink-0"
               >
                 {loading ? "Searching..." : "Search Papers"}
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-6 pt-2 text-xs">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-6 pt-2 text-xs">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-slate-600">Source Connector:</span>
                 <select
@@ -536,7 +528,7 @@ export default function GlobalPapersPage() {
           )}
 
           {results.length > 0 && selectedCount > 0 && (
-            <div className="mb-6 p-4 rounded-2xl bg-royal-50 border border-royal-200 flex items-center justify-between gap-4">
+            <div className="mb-6 p-3.5 sm:p-4 rounded-2xl bg-royal-50 border border-royal-200 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs font-bold text-slate-800">
                 {selectedCount} paper(s) selected
               </span>
@@ -554,17 +546,17 @@ export default function GlobalPapersPage() {
           {/* Results List */}
           <div className="space-y-4">
             {results.map((item, idx) => (
-              <div key={idx} className="glass-royal-card p-6 rounded-2xl flex flex-col md:flex-row items-start justify-between gap-4">
-                <div className="flex items-start gap-3 flex-1">
+              <div key={idx} className="glass-royal-card p-4 sm:p-6 rounded-2xl flex flex-col md:flex-row items-start justify-between gap-4">
+                <div className="flex items-start gap-3 flex-1 min-w-0">
                   <input
                     type="checkbox"
                     checked={Boolean(selectedIndices[idx])}
                     onChange={() =>
                       setSelectedIndices((prev) => ({ ...prev, [idx]: !prev[idx] }))
                     }
-                    className="mt-1.5 w-4 h-4 rounded border-slate-300 text-royal-600 cursor-pointer"
+                    className="mt-1.5 w-4 h-4 rounded border-slate-300 text-royal-600 cursor-pointer shrink-0"
                   />
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-2">
                       <span className="px-2.5 py-0.5 rounded-full bg-royal-100 text-royal-700 font-bold text-[11px]">
                         {item.venue || "Academic Publication"}
@@ -588,13 +580,13 @@ export default function GlobalPapersPage() {
                       )}
                     </div>
 
-                    <h3 className="text-base font-bold text-slate-900 mb-1">{item.title}</h3>
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 mb-1">{item.title}</h3>
                     <p className="text-xs text-slate-500 mb-2">Authors: {item.authors?.join(", ") || "Unknown"}</p>
                     <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">{item.abstract || "No abstract snippet available."}</p>
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap sm:flex-col gap-2 w-full md:w-auto">
                   <button
                     onClick={() => handleSaveSingle(item, idx)}
                     disabled={savingIdx === idx || savedIndices[idx]}

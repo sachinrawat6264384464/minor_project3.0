@@ -128,14 +128,14 @@ export default function TrendsPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
-        <main className="p-8 max-w-7xl mx-auto w-full">
+        <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
           {/* Header */}
-          <div className="flex items-center justify-between mb-8 pb-6 border-b border-royal-border">
+          <div className="flex items-center justify-between mb-6 sm:mb-8 pb-4 sm:pb-6 border-b border-royal-border">
             <div>
-              <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
                 Research Trends & Citation Knowledge Graph
               </h1>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 Explore publication velocity and interactive entity relationships connecting evaluated papers, methodologies, and unexplored research gaps.
               </p>
             </div>
@@ -149,20 +149,20 @@ export default function TrendsPage() {
           )}
 
           {/* Interactive Knowledge Graph & Inspector */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 mb-6 sm:mb-8">
             {/* Graph Visualizer Canvas (8 Cols) */}
-            <div className="lg:col-span-8 glass-royal-card p-6 rounded-2xl border border-slate-200 flex flex-col justify-between">
+            <div className="lg:col-span-8 glass-royal-card p-4 sm:p-6 rounded-2xl border border-slate-200 flex flex-col justify-between">
               <div>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
                       Interactive Entity &amp; Gap Graph
                     </h3>
                     <p className="text-xs text-slate-500">Click any node to inspect relationship metadata.</p>
                   </div>
 
                   {/* Filter Pills */}
-                  <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-semibold">
+                  <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-xl text-[11px] sm:text-xs font-semibold self-start sm:self-auto">
                     {["ALL", "PAPERS", "GAPS", "METHODS"].map(f => (
                       <button
                         key={f}
@@ -178,7 +178,7 @@ export default function TrendsPage() {
                 </div>
 
                 {/* SVG Canvas */}
-                <div className="relative w-full h-[460px] bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
+                <div className="relative w-full h-[300px] sm:h-[420px] md:h-[460px] bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
                   {/* Floating Controls */}
                   <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10 bg-slate-900/80 backdrop-blur p-1 rounded-lg border border-slate-700 text-white text-xs font-bold">
                     <button onClick={() => setZoom(z => Math.min(z + 0.15, 2))} className="px-2 py-1 hover:bg-slate-800 rounded">
@@ -364,13 +364,13 @@ export default function TrendsPage() {
           </div>
 
           {/* Publication Trends Chart */}
-          <div className="glass-royal-card p-6 rounded-2xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-2">
+          <div className="glass-royal-card p-4 sm:p-6 rounded-2xl border border-slate-200">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 mb-1.5 sm:mb-2">
               Scholarly Publication Velocity Over Time
             </h3>
-            <p className="text-xs text-slate-500 mb-6">Historical publication trend of papers in this research domain.</p>
+            <p className="text-xs text-slate-500 mb-4 sm:mb-6">Historical publication trend of papers in this research domain.</p>
 
-            <div className="h-64">
+            <div className="h-52 sm:h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={trendData}>
                   <defs>

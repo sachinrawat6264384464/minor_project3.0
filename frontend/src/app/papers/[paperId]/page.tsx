@@ -189,7 +189,7 @@ export default function PaperAnalysisDetailPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
-        <main className="p-8 max-w-7xl mx-auto w-full">
+        <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
           {paper?.project_id && (
             <Link
               href={`/workspace/${paper.project_id}`}
@@ -219,19 +219,19 @@ export default function PaperAnalysisDetailPage() {
           ) : paper ? (
             <>
               {/* Paper Header Summary */}
-              <div className="glass-royal-card p-6 rounded-2xl mb-8">
-                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
-                  <div className="space-y-2 flex-1">
+              <div className="glass-royal-card p-4 sm:p-6 rounded-2xl mb-6 sm:mb-8">
+                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 sm:gap-6">
+                  <div className="space-y-2 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="px-2.5 py-0.5 rounded-full bg-royal-100 text-royal-700 font-bold">
                         Ingestion: {paper.ingestion_status}
                       </span>
                       {paper.year && <span className="text-slate-500 font-medium">Year: {paper.year}</span>}
                       {paper.venue && <span className="text-slate-500 font-medium">• {paper.venue}</span>}
-                      {paper.doi && <span className="text-slate-400 font-mono text-[11px]">DOI: {paper.doi}</span>}
+                      {paper.doi && <span className="text-slate-400 font-mono text-[11px] break-all">DOI: {paper.doi}</span>}
                     </div>
 
-                    <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight leading-snug">
+                    <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-snug">
                       {paper.title}
                     </h1>
 
@@ -291,10 +291,10 @@ export default function PaperAnalysisDetailPage() {
                   {NINE_FIELDS.map(({ key, label, description }) => {
                     const field = extractionData[key];
                     return (
-                      <div key={key} className="glass-royal-card p-6 rounded-2xl border border-slate-200">
+                      <div key={key} className="glass-royal-card p-4 sm:p-6 rounded-2xl border border-slate-200">
                         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                           <div>
-                            <h2 className="text-base font-bold text-slate-900">{label}</h2>
+                            <h2 className="text-sm sm:text-base font-bold text-slate-900">{label}</h2>
                             <p className="text-[11px] text-slate-500">{description}</p>
                           </div>
 

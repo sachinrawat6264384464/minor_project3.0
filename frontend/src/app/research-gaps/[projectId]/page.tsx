@@ -69,18 +69,18 @@ export default function ResearchGapPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
-        <main className="p-8 max-w-7xl mx-auto w-full">
+        <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
           {/* Header Banner */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4 pb-6 border-b border-royal-border">
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 sm:mb-8 gap-3 sm:gap-4 pb-4 sm:pb-6 border-b border-royal-border">
             <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Research Gap Finder & Validation</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Research Gap Finder & Validation</h1>
               <p className="text-xs text-slate-500 mt-1">{analysis?.summary || "Identify novel research gaps supported by paper evidence."}</p>
             </div>
 
             <button
               onClick={handleStartAnalysis}
               disabled={running}
-              className="px-5 py-2.5 rounded-xl bg-royal-gradient hover:opacity-95 text-white font-bold text-xs shadow-royal transition"
+              className="w-full sm:w-auto px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-royal-gradient hover:opacity-95 text-white font-bold text-xs shadow-royal transition shrink-0"
             >
               {running ? "Running 9-Stage Analysis..." : "Run Research Gap Analysis"}
             </button>
@@ -108,7 +108,7 @@ export default function ResearchGapPage() {
               const counterEv = gap.evidence_items.filter((e) => e.evidence_type === "CONTRADICTING");
 
               return (
-                <div key={gap.id} className="glass-royal-card p-6 rounded-2xl border-l-4 border-l-royal-600">
+                <div key={gap.id} className="glass-royal-card p-4 sm:p-6 rounded-2xl border-l-4 border-l-royal-600">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span className="px-3 py-1 rounded-full bg-royal-50 text-royal-700 font-bold text-xs border border-royal-200">
                       {gap.category}
@@ -124,11 +124,11 @@ export default function ResearchGapPage() {
                     </div>
                   </div>
 
-                  <h3 className="text-lg font-bold text-slate-900 mb-2">{gap.title}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed mb-6">{gap.description}</p>
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-2">{gap.title}</h3>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-4 sm:mb-6">{gap.description}</p>
 
                   {/* Research Question & Experiment Proposal Box */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 p-4 rounded-xl bg-royal-offwhite border border-slate-200">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 mb-4 sm:mb-6 p-3.5 sm:p-4 rounded-xl bg-royal-offwhite border border-slate-200">
                     <div>
                       <span className="text-[11px] font-bold text-royal-700 uppercase tracking-wider block mb-1">
                         Proposed Research Question

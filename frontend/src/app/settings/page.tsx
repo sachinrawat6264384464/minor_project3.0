@@ -23,18 +23,18 @@ export default function SettingsPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
-        <main className="p-8 max-w-4xl mx-auto w-full">
+        <main className="p-4 sm:p-6 md:p-8 max-w-4xl mx-auto w-full">
           {/* Header */}
-          <div className="flex items-center justify-between mb-8 pb-6 border-b border-royal-border">
+          <div className="flex items-center justify-between mb-6 sm:mb-8 pb-4 sm:pb-6 border-b border-royal-border">
             <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Settings &amp; Preferences</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Settings &amp; Preferences</h1>
               <p className="text-xs text-slate-500 mt-1">Configure answer style and passage retrieval depth for your workspace.</p>
             </div>
           </div>
 
-          <form onSubmit={handleSave} className="space-y-6">
+          <form onSubmit={handleSave} className="space-y-5 sm:space-y-6">
             {/* Response Mode */}
-            <div className="glass-royal-card p-6 rounded-2xl space-y-4">
+            <div className="glass-royal-card p-4 sm:p-6 rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900">
                 Response Style
               </h3>
@@ -73,7 +73,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Search Parameters */}
-            <div className="glass-royal-card p-6 rounded-2xl space-y-4">
+            <div className="glass-royal-card p-4 sm:p-6 rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900">
                 Search &amp; Citation Parameters
               </h3>

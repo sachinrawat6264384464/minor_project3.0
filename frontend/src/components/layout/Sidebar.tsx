@@ -17,8 +17,19 @@ export default function Sidebar({ projectId }: SidebarProps) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProject, setActiveProject] = useState<Project | null>(null);
   const [showProjectDropdown, setShowProjectDropdown] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [userName, setUserName] = useState<string>("Researcher");
   const [userRole, setUserRole] = useState<string>("Account");
+
+  useEffect(() => {
+    const handleOpenDrawer = () => setMobileOpen(true);
+    window.addEventListener("researchlens:open-mobile-sidebar", handleOpenDrawer);
+    return () => window.removeEventListener("researchlens:open-mobile-sidebar", handleOpenDrawer);
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname, projectId]);
 
   const fetchProjects = useCallback(async (preferredId?: string) => {
     try {
@@ -111,14 +122,26 @@ export default function Sidebar({ projectId }: SidebarProps) {
     },
   ];
 
-  return (
-    <aside className="w-64 shrink-0 sticky top-0 h-screen glass-royal-sidebar p-5 flex flex-col justify-between border-r border-royal-800 shadow-2xl z-30 overflow-hidden">
+  const sidebarBody = (isMobileDrawer: boolean) => (
+    <>
       <div className="flex flex-col min-h-0 flex-1 overflow-hidden">
         {/* Brand Header */}
-        <Link href="/dashboard" className="block mb-5 px-2 shrink-0">
-          <h1 className="font-extrabold text-white text-lg leading-tight tracking-tight">ResearchLens.ai</h1>
-          <p className="text-[11px] text-royal-400 font-semibold uppercase tracking-wider">AI Research Platform</p>
-        </Link>
+        <div className="flex items-start justify-between gap-2 mb-5 px-2 shrink-0">
+          <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="block min-w-0">
+            <h1 className="font-extrabold text-white text-base sm:text-lg leading-tight tracking-tight">ResearchLens.ai</h1>
+            <p className="text-[10px] sm:text-[11px] text-royal-400 font-semibold uppercase tracking-wider">AI Research Platform</p>
+          </Link>
+
+          {isMobileDrawer && (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="px-2.5 py-1 rounded-lg bg-royal-800 text-white border border-royal-700 text-[11px] font-bold shrink-0"
+            >
+              Close
+            </button>
+          )}
+        </div>
 
         {/* Active Project Switcher Dropdown */}
         <div className="relative mb-5 shrink-0">
@@ -159,7 +182,10 @@ export default function Sidebar({ projectId }: SidebarProps) {
               {projects.length === 0 ? (
                 <Link
                   href="/dashboard"
-                  onClick={() => setShowProjectDropdown(false)}
+                  onClick={() => {
+                    setShowProjectDropdown(false);
+                    setMobileOpen(false);
+                  }}
                   className="block px-3 py-2 rounded-lg text-xs text-royal-200 hover:bg-royal-800"
                 >
                   Create a project on Dashboard
@@ -171,6 +197,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
                     onClick={() => {
                       setActiveProject(p);
                       setShowProjectDropdown(false);
+                      setMobileOpen(false);
                       router.push(`/workspace/${p.id}`);
                     }}
                     className={`w-full text-left px-3 py-2 rounded-lg text-xs transition flex items-center justify-between gap-2 ${
@@ -201,6 +228,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => setMobileOpen(false)}
                   className={`block px-3.5 py-2 rounded-xl text-xs font-semibold transition-all truncate ${
                     isActive
                       ? "bg-royal-600 text-white shadow-royal"
@@ -232,6 +260,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
                 <Link
                   key={item.label}
                   href={item.href}
+                  onClick={() => setMobileOpen(false)}
                   className={`flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                     isActive
                       ? "bg-royal-600 text-white shadow-royal"
@@ -255,6 +284,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
       <div className="pt-4 border-t border-royal-800/80 space-y-2 shrink-0">
         <Link
           href="/settings"
+          onClick={() => setMobileOpen(false)}
           className={`block px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
             pathname === "/settings" ? "bg-royal-600 text-white" : "text-slate-300 hover:bg-royal-800"
           }`}
@@ -277,6 +307,28 @@ export default function Sidebar({ projectId }: SidebarProps) {
           </button>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden md:flex w-64 shrink-0 sticky top-0 h-screen glass-royal-sidebar p-5 flex-col justify-between border-r border-royal-800 shadow-2xl z-30 overflow-hidden">
+        {sidebarBody(false)}
+      </aside>
+
+      {/* Mobile Slide-Over Sidebar Drawer */}
+      {mobileOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full glass-royal-sidebar p-4 flex flex-col justify-between border-r border-royal-800 shadow-2xl overflow-hidden">
+            {sidebarBody(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

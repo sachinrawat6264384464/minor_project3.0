@@ -328,27 +328,27 @@ export default function WhyYouNeedThisPlatform() {
   return (
     <div 
       ref={sectionRef}
-      className="relative w-full py-16 sm:py-24 px-4 sm:px-6 md:px-12 bg-transparent text-white font-sans overflow-hidden select-none"
+      className="relative w-full py-12 sm:py-24 px-4 sm:px-6 md:px-12 bg-transparent text-white font-sans overflow-hidden select-none"
     >
       {/* 3D Perspective Grid Floor on bottom */}
-      <div className="absolute inset-x-0 bottom-0 h-[380px] perspective-grid-floor opacity-30 pointer-events-none z-0" />
+      <div className="absolute inset-x-0 bottom-0 h-[280px] sm:h-[380px] perspective-grid-floor opacity-30 pointer-events-none z-0" />
 
       {/* Subtle Ambient Radial Glow */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[500px] bg-blue-600/10 rounded-full blur-[140px] pointer-events-none -z-0" />
+      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] sm:w-[700px] h-[300px] sm:h-[500px] max-w-full bg-blue-600/10 rounded-full blur-[100px] sm:blur-[140px] pointer-events-none -z-0" />
 
       <div className="max-w-7xl mx-auto relative z-10">
 
         {/* =========================================================================
          * SECTION HEADER: "AAPKE LIYE ISKA USE KARNA ZAROORI KYU HAI?"
          * ========================================================================= */}
-        <div className="text-center max-w-4xl mx-auto mb-12 sm:mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white text-black font-mono font-black text-[11px] uppercase tracking-widest mb-4 shadow-[0_0_25px_rgba(255,255,255,0.7)]">
-            <Sparkles className="w-3.5 h-3.5 fill-black" />
-            SCHOLAR ESSENTIAL // AAPKE LIYE ISKA USE KARNA KYU ZAROORI HAI?
+        <div className="text-center max-w-4xl mx-auto mb-8 sm:mb-16">
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-full bg-white text-black font-mono font-black text-[9.5px] sm:text-[11px] uppercase tracking-wider sm:tracking-widest mb-3 sm:mb-4 shadow-[0_0_25px_rgba(255,255,255,0.7)] max-w-full">
+            <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-black shrink-0" />
+            <span className="truncate">SCHOLAR ESSENTIAL // WHY RESEARCHLENS.AI</span>
           </div>
 
-          <h2 className="text-3xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight text-white font-sans leading-tight">
-            WHY RESEARCHERS <span className="underline decoration-white decoration-4 sm:decoration-6 underline-offset-8">MUST USE</span> THIS PLATFORM
+          <h2 className="text-2xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight text-white font-sans leading-tight">
+            WHY RESEARCHERS <span className="underline decoration-white decoration-2 sm:decoration-6 underline-offset-4 sm:underline-offset-8">MUST USE</span> THIS PLATFORM
           </h2>
 
           <p className="mt-4 text-xs sm:text-sm md:text-base text-slate-300 max-w-3xl mx-auto leading-relaxed">
@@ -381,7 +381,7 @@ export default function WhyYouNeedThisPlatform() {
           {/* Left: 3D Interactive Neural Network Canvas (Clean Full-Bleed Focus) */}
           <div className="lg:col-span-6 relative bg-transparent rounded-2xl border border-white/20 p-2 sm:p-3 overflow-hidden">
             {/* Canvas */}
-            <div className="relative w-full h-[340px] sm:h-[400px] flex items-center justify-center cursor-grab active:cursor-grabbing">
+            <div className="relative w-full h-[250px] sm:h-[360px] md:h-[400px] flex items-center justify-center cursor-grab active:cursor-grabbing">
               <canvas ref={canvasRef} className="w-full h-full block" />
             </div>
           </div>

@@ -237,25 +237,25 @@ export default function ReportsPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
-        <main className="p-8 max-w-7xl mx-auto w-full">
+        <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
           {/* Header Banner */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-6 border-b border-royal-border">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8 pb-4 sm:pb-6 border-b border-royal-border">
             <div>
-              <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
                 Literature Reports & Publication Exporter
               </h1>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 Export verified literature reviews to Markdown, publication-ready IEEE LaTeX with BibTeX, or listen to an AI research podcast overview.
               </p>
             </div>
 
             {/* Project Selector & View Mode Switcher */}
-            <div className="flex flex-wrap items-center gap-3 self-start md:self-auto">
-              <div className="bg-white px-3 py-1.5 rounded-xl border border-royal-border text-xs">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 self-start md:self-auto w-full md:w-auto">
+              <div className="bg-white px-3 py-1.5 rounded-xl border border-royal-border text-xs w-full sm:w-auto">
                 <select
                   value={selectedProjectId}
                   onChange={(e) => setSelectedProjectId(e.target.value)}
-                  className="font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                  className="font-bold text-slate-800 bg-transparent outline-none cursor-pointer w-full sm:w-auto"
                 >
                   {projects.length === 0 ? (
                     <option value="">No projects</option>
@@ -269,7 +269,7 @@ export default function ReportsPage() {
                 </select>
               </div>
 
-              <div className="flex items-center gap-1.5 p-1 bg-slate-200/80 rounded-xl text-xs font-bold">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/80 rounded-xl text-[11px] sm:text-xs font-bold w-full sm:w-auto">
                 <button
                   onClick={() => setActiveTab("MARKDOWN")}
                   className={`px-3 py-2 rounded-lg transition ${
@@ -306,7 +306,7 @@ export default function ReportsPage() {
 
           {/* TAB 1: MARKDOWN VIEW */}
           {activeTab === "MARKDOWN" && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-8">
               <div className="space-y-4">
                 <button
                   onClick={handleGenerateReport}
@@ -335,20 +335,20 @@ export default function ReportsPage() {
                 ))}
               </div>
 
-              <div className="lg:col-span-2 glass-royal-card p-8 rounded-2xl flex flex-col justify-between border border-slate-200">
+              <div className="lg:col-span-2 glass-royal-card p-4 sm:p-8 rounded-2xl flex flex-col justify-between border border-slate-200">
                 {selectedReport ? (
                   <div>
-                    <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-6">
-                      <h3 className="text-lg font-bold text-slate-900">{selectedReport.title}</h3>
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 mb-4 sm:mb-6">
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{selectedReport.title}</h3>
                       <button
                         onClick={() => handleDownloadMarkdown(selectedReport)}
-                        className="px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition"
+                        className="px-3.5 py-2 sm:px-4 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition"
                       >
                         Download Markdown (.md)
                       </button>
                     </div>
 
-                    <div className="prose prose-sm max-w-none text-xs text-slate-700 leading-relaxed font-mono whitespace-pre-wrap bg-royal-offwhite p-6 rounded-xl border border-slate-200">
+                    <div className="prose prose-sm max-w-none text-xs text-slate-700 leading-relaxed font-mono whitespace-pre-wrap bg-royal-offwhite p-4 sm:p-6 rounded-xl border border-slate-200 overflow-x-auto">
                       {selectedReport.content_markdown || selectedReport.content}
                     </div>
                   </div>
@@ -398,9 +398,9 @@ export default function ReportsPage() {
               </div>
 
               {/* Code Preview Panes */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-8">
                 {/* LaTeX .tex source */}
-                <div className="glass-royal-card p-6 rounded-2xl border border-slate-200">
+                <div className="glass-royal-card p-4 sm:p-6 rounded-2xl border border-slate-200">
                   <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
                     <span className="text-xs font-bold text-slate-800 font-mono">manuscript.tex (IEEEtran)</span>
                     <span className="text-[10px] text-slate-400 font-semibold">LaTeX Source</span>
@@ -411,7 +411,7 @@ export default function ReportsPage() {
                 </div>
 
                 {/* BibTeX .bib source */}
-                <div className="glass-royal-card p-6 rounded-2xl border border-slate-200">
+                <div className="glass-royal-card p-4 sm:p-6 rounded-2xl border border-slate-200">
                   <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
                     <span className="text-xs font-bold text-slate-800 font-mono">references.bib (BibTeX)</span>
                     <span className="text-[10px] text-slate-400 font-semibold">Citations</span>
@@ -453,7 +453,7 @@ export default function ReportsPage() {
               </div>
 
               {/* Dialogue Script Cards */}
-              <div className="glass-royal-card p-8 rounded-2xl border border-slate-200 space-y-4">
+              <div className="glass-royal-card p-4 sm:p-8 rounded-2xl border border-slate-200 space-y-4">
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
                   Live Podcast Transcript
                 </h4>

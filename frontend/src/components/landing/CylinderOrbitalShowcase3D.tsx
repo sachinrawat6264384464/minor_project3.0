@@ -351,11 +351,11 @@ export default function CylinderOrbitalShowcase3D() {
       const w = window.innerWidth;
       if (w < 480) {
         setDimensions({
-          radius: 195,
-          cardWidth: 190,
-          cardHeight: 280,
-          stageHeight: 380,
-          perspective: 650
+          radius: 155,
+          cardWidth: 165,
+          cardHeight: 245,
+          stageHeight: 310,
+          perspective: 600
         });
       } else if (w < 768) {
         setDimensions({
@@ -394,7 +394,7 @@ export default function CylinderOrbitalShowcase3D() {
   return (
     <div 
       ref={containerRef}
-      className="relative w-full py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-transparent overflow-hidden select-none"
+      className="relative w-full py-12 sm:py-24 px-4 sm:px-6 lg:px-8 bg-transparent overflow-hidden select-none"
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerLeave}
@@ -411,8 +411,8 @@ export default function CylinderOrbitalShowcase3D() {
           360° SPATIAL PIPELINE // ARCHITECTURAL ENGINES
         </div>
 
-        <h2 className="text-3xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight text-white font-sans leading-tight">
-          CORE AI & RETRIEVAL <span className="underline decoration-white decoration-4 sm:decoration-6 underline-offset-8">PIPELINE ENGINES</span>
+        <h2 className="text-2xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight text-white font-sans leading-tight">
+          CORE AI & RETRIEVAL <span className="underline decoration-white decoration-2 sm:decoration-6 underline-offset-4 sm:underline-offset-8">PIPELINE ENGINES</span>
         </h2>
 
         <p className="text-neutral-400 text-xs sm:text-sm md:text-base mt-4 max-w-2xl mx-auto leading-relaxed">
@@ -463,7 +463,7 @@ export default function CylinderOrbitalShowcase3D() {
        * 3D CYLINDRICAL ORBIT STAGE (Responsive & Compact Dimensions)
        * ========================================================================= */}
       <div 
-        className="relative w-full flex items-center justify-center cursor-grab active:cursor-grabbing perspective-stage z-10 touch-none overflow-visible"
+        className="relative w-full flex items-center justify-center cursor-grab active:cursor-grabbing perspective-stage z-10 touch-none overflow-hidden"
         style={{ height: `${stageHeight}px`, perspective: `${perspective}px` }}
         onPointerDown={handlePointerDown}
         onMouseEnter={() => {

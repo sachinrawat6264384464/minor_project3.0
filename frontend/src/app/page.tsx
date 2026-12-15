@@ -12,43 +12,43 @@ import { ResearchTorchDarkBackground } from "@/components/landing/ResearchTorchD
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-black text-white font-sans selection:bg-white selection:text-black relative">
+    <div className="min-h-screen bg-black text-white font-sans selection:bg-white selection:text-black relative overflow-x-hidden">
       {/* Floating Corner Grounded RAG Chatbot Widget */}
       <FloatingRAGBot />
 
       {/* =========================================================================
        * CLEAN TRANSPARENT HEADER: NO BORDER, NO MENU, PERFECTLY ALIGNED
        * ========================================================================= */}
-      <div className="sticky top-0 z-50 w-full px-6 md:px-12 pt-6 pb-2 bg-transparent pointer-events-none">
-        <header className="max-w-7xl mx-auto flex items-center justify-between pointer-events-auto">
+      <div className="sticky top-0 z-50 w-full px-4 sm:px-6 md:px-12 pt-4 sm:pt-6 pb-2 bg-transparent pointer-events-none">
+        <header className="max-w-7xl mx-auto flex items-center justify-between gap-2 pointer-events-auto">
           
           {/* Left: Logo & Platform Identity */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white text-black font-black text-sm flex items-center justify-center shadow-[0_0_20px_rgba(255,255,255,0.7)]">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white text-black font-black text-xs sm:text-sm flex items-center justify-center shadow-[0_0_20px_rgba(255,255,255,0.7)] shrink-0">
               AI
             </div>
-            <div className="flex items-center gap-2.5">
-              <span className="text-base sm:text-lg font-black tracking-tight uppercase font-sans text-white">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm sm:text-lg font-black tracking-tight uppercase font-sans text-white truncate">
                 ResearchLens<span className="text-slate-400">.ai</span>
               </span>
             </div>
           </div>
 
           {/* Right: Authentication Action Buttons (Opens Chatbot Concierge Directly) */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => openAuthConcierge("login")}
-              className="px-4 py-2 text-xs sm:text-[13px] font-sans font-semibold tracking-wider text-neutral-300 hover:text-white hover:bg-white/10 rounded-full transition flex items-center gap-1.5 border border-white/10 hover:border-white/30 backdrop-blur-md cursor-pointer"
+              className="px-3 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-[13px] font-sans font-semibold tracking-wider text-neutral-300 hover:text-white hover:bg-white/10 rounded-full transition flex items-center gap-1.5 border border-white/10 hover:border-white/30 backdrop-blur-md cursor-pointer"
             >
-              <LogIn className="w-3.5 h-3.5" /> Sign In
+              <LogIn className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Sign In
             </button>
             <button
               type="button"
               onClick={() => openAuthConcierge("register")}
-              className="px-5 py-2.5 bg-white hover:bg-neutral-200 text-black font-extrabold text-xs sm:text-[13px] font-sans tracking-wider rounded-full transition shadow-[0_0_25px_rgba(255,255,255,0.7)] flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 sm:px-5 sm:py-2.5 bg-white hover:bg-neutral-200 text-black font-extrabold text-[11px] sm:text-[13px] font-sans tracking-wider rounded-full transition shadow-[0_0_25px_rgba(255,255,255,0.7)] flex items-center gap-1.5 cursor-pointer"
             >
-              <UserPlus className="w-3.5 h-3.5" /> Sign Up
+              <UserPlus className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Sign Up
             </button>
           </div>
 
@@ -58,7 +58,7 @@ export default function LandingPage() {
       {/* =========================================================================
        * HERO SECTION: PURE COSMIC RAG PARTICLE STAGE (Clean, Minimal, Uncluttered)
        * ========================================================================= */}
-      <section className="relative min-h-[92vh] flex items-center justify-center overflow-hidden">
+      <section className="relative min-h-[72vh] sm:min-h-[92vh] flex items-center justify-center overflow-hidden">
         {/* Vector Point Galaxy Canvas in Background */}
         <div className="absolute inset-0 z-0">
           <VectorPointGalaxyCanvas interactive={true} />
@@ -98,13 +98,13 @@ export default function LandingPage() {
           <DashboardShowcaseGallery />
         </section>
 
-      <footer className="relative z-10 bg-transparent pt-20 pb-28 sm:pb-36 px-6 md:px-12 text-slate-400 text-xs font-mono">
-        <div className="max-w-5xl mx-auto text-center mb-16">
-          <h2 className="text-4xl sm:text-6xl md:text-7xl lg:text-8xl font-black uppercase tracking-tight text-white font-sans mb-4 leading-[1.05]">
+      <footer className="relative z-10 bg-transparent pt-12 sm:pt-20 pb-24 sm:pb-36 px-4 sm:px-6 md:px-12 text-slate-400 text-xs font-mono">
+        <div className="max-w-5xl mx-auto text-center mb-10 sm:mb-16">
+          <h2 className="text-[28px] sm:text-5xl md:text-7xl lg:text-8xl font-black uppercase tracking-tight text-white font-sans mb-3 sm:mb-4 leading-[1.05] break-words">
             RESEARCHLENS.AI
           </h2>
 
-          <p className="text-slate-400 text-sm sm:text-base md:text-lg max-w-3xl mx-auto font-sans leading-relaxed">
+          <p className="text-slate-400 text-xs sm:text-base md:text-lg max-w-3xl mx-auto font-sans leading-relaxed">
             Discover relevant literature, extract structured paper insights, identify research gaps with verified evidence, and export academic reports.
           </p>
         </div>
@@ -164,8 +164,8 @@ export default function LandingPage() {
         </div>
 
         {/* Grand Brand Display at Bottom of Footer */}
-        <div className="pt-12 pb-6 text-center select-none border-t border-white/10 mt-10">
-          <span className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black uppercase tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white/80 via-white/50 to-white/20 font-sans block drop-shadow-[0_2px_20px_rgba(255,255,255,0.12)]">
+        <div className="pt-8 sm:pt-12 pb-6 text-center select-none border-t border-white/10 mt-8 sm:mt-10 overflow-hidden">
+          <span className="text-[26px] sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black uppercase tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white/80 via-white/50 to-white/20 font-sans block drop-shadow-[0_2px_20px_rgba(255,255,255,0.12)] break-words">
             RESEARCHLENS.AI
           </span>
         </div>

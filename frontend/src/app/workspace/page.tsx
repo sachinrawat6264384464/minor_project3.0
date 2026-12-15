@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
+import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 
@@ -58,21 +59,23 @@ export default function WorkspaceEntryPage() {
   return (
     <div className="flex h-screen overflow-hidden bg-canvas">
       <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto p-8 items-center justify-center">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
+        <Navbar />
+        <div className="flex-1 flex p-4 sm:p-6 md:p-8 items-center justify-center">
         {loading ? (
           <p className="text-sm text-slate-600 font-medium">Loading Workspace...</p>
         ) : authRequired ? (
-          <div className="glass-royal-card max-w-md w-full p-8 rounded-2xl text-center space-y-4">
-            <h1 className="text-xl font-bold text-slate-900">Sign In Required</h1>
+          <div className="glass-royal-card max-w-md w-full p-5 sm:p-8 rounded-2xl text-center space-y-4">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900">Sign In Required</h1>
             <p className="text-xs text-slate-600">Sign in first to manage your workspace PDFs and saved papers.</p>
             <Link href="/?auth=login" className="inline-block px-5 py-2.5 rounded-xl bg-royal-600 text-white font-bold text-xs">
               Sign In
             </Link>
           </div>
         ) : (
-          <div className="glass-royal-card max-w-lg w-full p-8 rounded-2xl space-y-5">
+          <div className="glass-royal-card max-w-lg w-full p-5 sm:p-8 rounded-2xl space-y-5">
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Create Workspace for PDFs &amp; Papers</h1>
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900">Create Workspace for PDFs &amp; Papers</h1>
               <p className="text-xs text-slate-500 mt-1">Create a project workspace to upload PDFs, search papers, and organize your literature.</p>
             </div>
 
@@ -103,6 +106,7 @@ export default function WorkspaceEntryPage() {
             </form>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

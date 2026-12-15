@@ -125,7 +125,7 @@ export default function WorkspacePage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
-        <main className="p-8 max-w-7xl mx-auto w-full">
+        <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
           {error && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
               <span>{error}</span>
@@ -136,39 +136,39 @@ export default function WorkspacePage() {
           )}
 
           {/* Workspace Title Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4 pb-6 border-b border-royal-border">
-            <div>
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 sm:mb-8 gap-4 pb-4 sm:pb-6 border-b border-royal-border">
+            <div className="min-w-0">
               <div className="flex items-center gap-2 mb-2">
                 <span className="px-3 py-1 rounded-full bg-royal-100 text-royal-700 font-bold text-xs">
                   {project?.research_topic || "Research Workspace"}
                 </span>
               </div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">{project?.title}</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">{project?.title}</h1>
               <p className="text-xs text-slate-500 mt-1">{project?.primary_question}</p>
             </div>
 
             {/* Quick Action Buttons */}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <button
                 onClick={() => {
                   const shareUrl = `${window.location.origin}/workspace/${projectId}?role=advisor`;
                   navigator.clipboard.writeText(shareUrl);
                   alert(`Advisor review link copied to clipboard!\n\n${shareUrl}`);
                 }}
-                className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-300 transition"
+                className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-300 transition"
                 title="Copy shareable link for thesis supervisor or co-author"
               >
                 Share with Advisor
               </button>
               <Link
                 href={`/chat/${projectId}`}
-                className="px-3.5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-semibold text-xs shadow-royal transition"
+                className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-semibold text-xs shadow-royal transition"
               >
                 Start Research Chat
               </Link>
               <Link
                 href={`/research-gaps/${projectId}`}
-                className="px-3.5 py-2.5 rounded-xl bg-royal-gradient text-white font-semibold text-xs shadow-royal hover:opacity-95 transition"
+                className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-royal-gradient text-white font-semibold text-xs shadow-royal hover:opacity-95 transition"
               >
                 Find Research Gaps
               </Link>
@@ -176,10 +176,10 @@ export default function WorkspacePage() {
           </div>
 
           {/* Workspace Navigation Tabs */}
-          <div className="flex items-center gap-4 mb-8 border-b border-slate-200">
+          <div className="flex items-center gap-4 mb-6 sm:mb-8 border-b border-slate-200 overflow-x-auto whitespace-nowrap">
             <button
               onClick={() => setActiveTab("collection")}
-              className={`pb-3 font-semibold text-sm transition relative ${
+              className={`pb-3 font-semibold text-xs sm:text-sm transition relative shrink-0 ${
                 activeTab === "collection" ? "text-royal-600 border-b-2 border-royal-600" : "text-slate-500 hover:text-slate-900"
               }`}
             >
@@ -187,7 +187,7 @@ export default function WorkspacePage() {
             </button>
             <button
               onClick={() => setActiveTab("discovery")}
-              className={`pb-3 font-semibold text-sm transition relative ${
+              className={`pb-3 font-semibold text-xs sm:text-sm transition relative shrink-0 ${
                 activeTab === "discovery" ? "text-royal-600 border-b-2 border-royal-600" : "text-slate-500 hover:text-slate-900"
               }`}
             >
@@ -195,7 +195,7 @@ export default function WorkspacePage() {
             </button>
             <button
               onClick={() => setActiveTab("upload")}
-              className={`pb-3 font-semibold text-sm transition relative ${
+              className={`pb-3 font-semibold text-xs sm:text-sm transition relative shrink-0 ${
                 activeTab === "upload" ? "text-royal-600 border-b-2 border-royal-600" : "text-slate-500 hover:text-slate-900"
               }`}
             >
@@ -207,7 +207,7 @@ export default function WorkspacePage() {
           {activeTab === "collection" && (
             <div className="space-y-4">
               {papers.map((p) => (
-                <div key={p.id} className="glass-royal-card p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div key={p.id} className="glass-royal-card p-4 sm:p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
@@ -252,20 +252,20 @@ export default function WorkspacePage() {
           {/* TAB 2: Academic Discovery */}
           {activeTab === "discovery" && (
             <div>
-              <form onSubmit={handleSearch} className="flex gap-3 mb-8">
-                <div className="flex-1 bg-white border border-slate-300 px-4 py-2.5 rounded-xl focus-within:border-royal-600">
+              <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-6 sm:mb-8">
+                <div className="flex-1 bg-white border border-slate-300 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl focus-within:border-royal-600">
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search academic papers by title, keywords, or DOI..."
-                    className="w-full bg-transparent border-none outline-none text-sm text-slate-800 placeholder-slate-400"
+                    className="w-full bg-transparent border-none outline-none text-xs sm:text-sm text-slate-800 placeholder-slate-400"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={searching}
-                  className="px-6 py-2.5 bg-royal-600 hover:bg-royal-700 text-white font-semibold text-sm rounded-xl shadow-royal"
+                  className="w-full sm:w-auto px-5 sm:px-6 py-2.5 bg-royal-600 hover:bg-royal-700 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-royal"
                 >
                   {searching ? "Searching..." : "Search Papers"}
                 </button>
@@ -273,7 +273,7 @@ export default function WorkspacePage() {
 
               <div className="space-y-4">
                 {searchResults.map((item, idx) => (
-                  <div key={idx} className="glass-royal-card p-6 rounded-2xl flex flex-col md:flex-row items-start justify-between gap-4">
+                  <div key={idx} className="glass-royal-card p-4 sm:p-6 rounded-2xl flex flex-col md:flex-row items-start justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-xs font-semibold text-royal-600">{item.venue || "Academic Venue"}</span>
@@ -299,8 +299,8 @@ export default function WorkspacePage() {
 
           {/* TAB 3: Upload PDF */}
           {activeTab === "upload" && (
-            <div className="glass-royal-card p-12 rounded-3xl text-center max-w-xl mx-auto border-2 border-dashed border-royal-300">
-              <h3 className="text-lg font-bold text-slate-900 mb-2">Upload Academic PDF Paper</h3>
+            <div className="glass-royal-card p-6 sm:p-12 rounded-3xl text-center max-w-xl mx-auto border-2 border-dashed border-royal-300">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-2">Upload Academic PDF Paper</h3>
               <p className="text-xs text-slate-500 mb-6">
                 Automatic section extraction, page tracking, and smart indexing will run automatically.
               </p>

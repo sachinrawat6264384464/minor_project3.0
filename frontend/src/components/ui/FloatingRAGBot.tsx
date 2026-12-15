@@ -605,23 +605,23 @@ export default function FloatingRAGBot() {
   return (
     <>
       {/* Floating Corner Trigger Button */}
-      <div className="fixed bottom-6 right-6 z-50">
+      <div className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-50">
         {!isOpen && (
           <button
             onClick={() => setIsOpen(true)}
-            className="group px-4 py-3 bg-black hover:bg-neutral-900 text-white border border-white/30 rounded-2xl shadow-[0_0_30px_rgba(255,255,255,0.25)] hover:shadow-[0_0_40px_rgba(255,255,255,0.5)] transition-all duration-300 flex items-center gap-3 font-sans"
+            className="group px-3 py-2 sm:px-4 sm:py-3 bg-black hover:bg-neutral-900 text-white border border-white/30 rounded-2xl shadow-[0_0_30px_rgba(255,255,255,0.25)] hover:shadow-[0_0_40px_rgba(255,255,255,0.5)] transition-all duration-300 flex items-center gap-2 sm:gap-3 font-sans"
           >
             <div className="relative">
-              <div className="w-8 h-8 rounded-xl bg-white text-black flex items-center justify-center font-black text-xs shadow-[0_0_15px_rgba(255,255,255,0.7)]">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-white text-black flex items-center justify-center font-black text-[11px] sm:text-xs shadow-[0_0_15px_rgba(255,255,255,0.7)]">
                 AI
               </div>
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-black animate-pulse" />
             </div>
-            <div className="text-left hidden sm:block">
-              <p className="font-extrabold text-xs tracking-wider uppercase text-white flex items-center gap-1.5">
-                Auth Concierge <span className="text-[10px] px-1.5 py-0.2 bg-white/20 text-white rounded font-mono">LOGIN / SIGNUP</span>
+            <div className="text-left sm:block">
+              <p className="font-extrabold text-[11px] sm:text-xs tracking-wider uppercase text-white flex items-center gap-1.5">
+                Auth Concierge <span className="hidden sm:inline text-[10px] px-1.5 py-0.2 bg-white/20 text-white rounded font-mono">LOGIN / SIGNUP</span>
               </p>
-              <p className="text-[10px] text-neutral-400 font-mono mt-0.5">CHAT TO ACCESS YOUR PANEL</p>
+              <p className="hidden sm:block text-[10px] text-neutral-400 font-mono mt-0.5">CHAT TO ACCESS YOUR PANEL</p>
             </div>
           </button>
         )}
@@ -629,7 +629,7 @@ export default function FloatingRAGBot() {
 
       {/* Pure Conversational Chatbot Drawer */}
       {isOpen && (
-        <div className="fixed bottom-4 sm:bottom-6 right-4 sm:right-6 z-50 w-[95vw] sm:w-[440px] max-w-[460px] bg-white border border-slate-200 rounded-2xl shadow-[0_20px_60px_rgba(15,23,42,0.25)] flex flex-col h-[600px] font-sans overflow-hidden transition-all duration-300 text-black">
+        <div className="fixed bottom-3 sm:bottom-6 right-3 left-3 sm:left-auto sm:right-6 z-50 w-auto sm:w-[440px] max-w-[460px] bg-white border border-slate-200 rounded-2xl shadow-[0_20px_60px_rgba(15,23,42,0.25)] flex flex-col h-[78vh] max-h-[600px] font-sans overflow-hidden transition-all duration-300 text-black">
           
           {/* Header */}
           <div className="p-4 bg-white border-b border-slate-200 flex items-center justify-between">

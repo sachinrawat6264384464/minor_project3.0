@@ -139,22 +139,22 @@ export default function DashboardShowcaseGallery() {
   const activeModule = DASHBOARD_MODULES.find(m => m.id === activeTab) || DASHBOARD_MODULES[0];
 
   return (
-    <div className="relative w-full py-20 px-4 sm:px-6 md:px-8 text-white select-none bg-black">
+    <div className="relative w-full py-12 sm:py-20 px-4 sm:px-6 md:px-8 text-white select-none bg-black overflow-hidden">
       
       {/* Blueprint grid accent */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff0a_1px,transparent_1px),linear-gradient(to_bottom,#ffffff0a_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none" />
 
-      <div className="max-w-6xl mx-auto relative z-10 space-y-10">
+      <div className="max-w-6xl mx-auto relative z-10 space-y-6 sm:space-y-10">
         
         {/* Section Header (Pure Black & White Brutalist HUD) */}
-        <div className="text-center max-w-3xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-white text-black text-[11px] font-mono font-black uppercase tracking-widest rounded-full shadow-[0_0_20px_rgba(255,255,255,0.7)]">
-            <Activity className="w-3.5 h-3.5 fill-black" />
-            LIVE WORKSPACE SUITE // 4 CORE ENGINES
+        <div className="text-center max-w-3xl mx-auto space-y-2.5 sm:space-y-3">
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1 sm:px-3.5 sm:py-1.5 bg-white text-black text-[9.5px] sm:text-[11px] font-mono font-black uppercase tracking-wider sm:tracking-widest rounded-full shadow-[0_0_20px_rgba(255,255,255,0.7)]">
+            <Activity className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-black shrink-0" />
+            <span>LIVE WORKSPACE SUITE // CORE MODULES</span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white leading-tight font-sans">
-            WORKSPACE <span className="underline decoration-white decoration-4 underline-offset-8">DASHBOARD MODULES</span>
+          <h2 className="text-2xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white leading-tight font-sans">
+            WORKSPACE <span className="underline decoration-white decoration-2 sm:decoration-4 underline-offset-4 sm:underline-offset-8">DASHBOARD MODULES</span>
           </h2>
 
           <p className="text-neutral-400 text-xs sm:text-sm max-w-2xl mx-auto leading-relaxed font-mono">
@@ -172,7 +172,7 @@ export default function DashboardShowcaseGallery() {
               <button
                 key={mod.id}
                 onClick={() => setActiveTab(mod.id)}
-                className={`relative px-4 sm:px-5 py-2.5 rounded-lg text-xs font-mono font-bold transition-all flex items-center gap-2 border ${
+                className={`relative px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-mono font-bold transition-all flex items-center gap-1.5 sm:gap-2 border ${
                   isActive
                     ? "bg-white text-black border-white shadow-[0_0_25px_rgba(255,255,255,0.5)] scale-[1.02]"
                     : "bg-black text-neutral-300 border-white/25 hover:border-white hover:text-white"
@@ -194,7 +194,7 @@ export default function DashboardShowcaseGallery() {
         {/* =========================================================================
          * MAIN SPOTLIGHT STAGE (Cyberpunk HUD Corner-Bracket Mega Frame)
          * ========================================================================= */}
-        <div className="relative rounded-xl bg-black border border-white/35 p-5 sm:p-7 md:p-8 shadow-[0_0_50px_rgba(0,0,0,0.95)]">
+        <div className="relative rounded-xl bg-black border border-white/35 p-3.5 sm:p-7 md:p-8 shadow-[0_0_50px_rgba(0,0,0,0.95)]">
           
           {/* 4 Outer Corner Sci-Fi HUD Reticle Brackets (Like Image 1) */}
           <span className="absolute -top-[2px] -left-[2px] w-5 h-5 border-t-2 border-l-2 border-white rounded-tl-[4px] pointer-events-none" />
@@ -245,7 +245,7 @@ export default function DashboardShowcaseGallery() {
                   </div>
 
                   {/* URL Bar */}
-                  <div className="px-3 py-0.5 bg-white/10 rounded text-[10px] text-neutral-300 border border-white/15 font-mono max-w-[240px] truncate">
+                  <div className="px-2 sm:px-3 py-0.5 bg-white/10 rounded text-[9.5px] sm:text-[10px] text-neutral-300 border border-white/15 font-mono max-w-[140px] sm:max-w-[240px] truncate">
                     <span className="text-white font-bold">rg://</span>
                     <span className="truncate">{activeModule.routeUrl.replace("https://", "")}</span>
                   </div>
@@ -306,7 +306,7 @@ export default function DashboardShowcaseGallery() {
                 <span className="px-2.5 py-0.5 rounded text-[9.5px] font-mono font-bold uppercase tracking-wider bg-white text-black inline-block mb-2">
                   {activeModule.badge}
                 </span>
-                <h3 className="text-xl sm:text-2xl font-black text-white font-sans leading-tight">
+                <h3 className="text-lg sm:text-2xl font-black text-white font-sans leading-tight">
                   {activeModule.title}
                 </h3>
                 <p className="text-xs text-neutral-400 font-mono mt-1">
@@ -333,7 +333,7 @@ export default function DashboardShowcaseGallery() {
               </div>
 
               {/* Architecture Metrics Grid */}
-              <div className="grid grid-cols-3 gap-2 text-center font-mono">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center font-mono">
                 {activeModule.metrics.map((m, idx) => (
                   <div key={idx} className="p-2 bg-black border border-white/20 rounded">
                     <span className="text-[9px] text-neutral-400 uppercase tracking-wider block">{m.label}</span>

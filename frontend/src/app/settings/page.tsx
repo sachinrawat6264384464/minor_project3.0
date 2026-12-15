@@ -1,19 +1,58 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
+import { apiRequest } from "@/lib/api";
 
 export default function SettingsPage() {
   const [responseMode, setResponseMode] = useState("balanced");
   const [topK, setTopK] = useState(5);
   const [enablePrecisionFilter, setEnablePrecisionFilter] = useState(true);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSave = (e: React.FormEvent) => {
+  useEffect(() => {
+    const loadPrefs = async () => {
+      try {
+        const data = await apiRequest<{
+          response_mode: string;
+          top_k: number;
+          enable_precision_filter: boolean;
+        }>("/auth/preferences");
+        if (data.response_mode) setResponseMode(data.response_mode);
+        if (typeof data.top_k === "number") setTopK(data.top_k);
+        if (typeof data.enable_precision_filter === "boolean") {
+          setEnablePrecisionFilter(data.enable_precision_filter);
+        }
+      } catch {
+        // Ignore if unauthenticated
+      }
+    };
+    loadPrefs();
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await apiRequest("/auth/preferences", {
+        method: "PUT",
+        body: JSON.stringify({
+          response_mode: responseMode,
+          top_k: topK,
+          enable_precision_filter: enablePrecisionFilter,
+        }),
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to save preferences.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -108,7 +147,9 @@ export default function SettingsPage() {
             </div>
 
             <div className="flex items-center justify-between pt-4">
-              {saved ? (
+              {errorMsg ? (
+                <span className="text-xs font-bold text-rose-600">{errorMsg}</span>
+              ) : saved ? (
                 <span className="text-xs font-bold text-emerald-600">
                   Preferences saved!
                 </span>
@@ -116,9 +157,10 @@ export default function SettingsPage() {
 
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-royal-gradient hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-royal"
+                disabled={saving}
+                className="px-6 py-2.5 bg-royal-gradient hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-royal disabled:opacity-60"
               >
-                Save Preferences
+                {saving ? "Saving..." : "Save Preferences"}
               </button>
             </div>
           </form>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
-import { setActiveWorkspaceId } from "@/lib/workspaceSession";
+import { notifyWorkspaceUpdated } from "@/lib/workspaceSession";
 import { Project } from "@/types";
 
 export default function DashboardPage() {
@@ -29,7 +29,16 @@ export default function DashboardPage() {
       setLoading(true);
       setError(null);
       setIsUnauthenticated(false);
-      const data = await apiRequest<Project[]>("/projects");
+      let data: Project[];
+      try {
+        data = await apiRequest<Project[]>("/projects");
+      } catch (firstErr) {
+        if (firstErr instanceof ApiError && firstErr.status === 401) {
+          throw firstErr;
+        }
+        await new Promise((r) => setTimeout(r, 600));
+        data = await apiRequest<Project[]>("/projects");
+      }
       setProjects(data);
     } catch (err: any) {
       setProjects([]);
@@ -58,7 +67,7 @@ export default function DashboardPage() {
         })
       });
       setProjects([newProj, ...projects]);
-      setActiveWorkspaceId(newProj.id, true);
+      notifyWorkspaceUpdated(newProj.id);
       setShowCreateModal(false);
       setTitle("");
       setTopic("");

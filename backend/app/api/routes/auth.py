@@ -271,3 +271,47 @@ def check_user_exists(identifier: str, db: Session = Depends(get_db)):
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: User = Depends(get_current_user)):
     return current_user
+
+
+DEFAULT_USER_PREFERENCES = {
+    "response_mode": "balanced",
+    "top_k": 5,
+    "enable_precision_filter": True,
+}
+
+
+@router.get("/preferences")
+def get_user_preferences(current_user: User = Depends(get_current_user)):
+    prefs = dict(DEFAULT_USER_PREFERENCES)
+    if isinstance(current_user.preferences, dict):
+        prefs.update(current_user.preferences)
+    return prefs
+
+
+@router.put("/preferences")
+def update_user_preferences(
+    data: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    prefs = dict(DEFAULT_USER_PREFERENCES)
+    if isinstance(current_user.preferences, dict):
+        prefs.update(current_user.preferences)
+
+    mode = data.get("response_mode")
+    if mode in ("balanced", "detailed"):
+        prefs["response_mode"] = mode
+    if "top_k" in data:
+        try:
+            k = int(data["top_k"])
+            prefs["top_k"] = max(3, min(15, k))
+        except (TypeError, ValueError):
+            pass
+    if "enable_precision_filter" in data:
+        prefs["enable_precision_filter"] = bool(data["enable_precision_filter"])
+
+    current_user.preferences = prefs
+    db.add(current_user)
+    db.commit()
+    db.refresh(current_user)
+    return prefs

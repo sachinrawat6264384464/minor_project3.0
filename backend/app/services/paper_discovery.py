@@ -30,10 +30,10 @@ def parse_search_query(raw_query: str, requested_limit: Optional[int] = None) ->
             detected_count = n
             cleaned = (cleaned[:req_match.start()] + " " + cleaned[req_match.end():]).strip()
 
-    # 2. Number before paper nouns: "5 research papers on healthcare", "5 healthcare papers"
+    # 2. Number followed by optional Hinglish request words + paper nouns: "5 research papers", "5 do muje resaerch paer"
     if detected_count is None:
         noun_match = re.search(
-            r"(?i)(?<![\w-])(\d{1,2})\s+(?:research\s+)?(?:papers?|articles?|studies|publications?|documents?|docs?)\b",
+            r"(?i)(?<![\w-])(\d{1,2})\s+(?:(?:do|de|dede|batao|chahiye|muje|mujhe|top|best|latest|on|for|ke)\s+){0,4}(?:(?:research|resaerch|reasearch|reseaarch)\s+)?(?:papers?|paers?|paprs?|articles?|studies|publications?|documents?|docs?)\b",
             cleaned,
         )
         if noun_match:
@@ -132,8 +132,8 @@ class AcademicDiscoveryService:
         except Exception as e:
             print(f"OpenAlex fallback note: {e}")
 
-        # Fallback 2: Domain-relevant academic synthesis for the query
-        return self._get_fallback_academic_papers(query)[:limit]
+        # Fallback 2: Return empty list cleanly rather than fabricated dummy papers
+        return []
 
     async def search_openalex(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Search papers from OpenAlex open API."""
@@ -381,12 +381,6 @@ class AcademicDiscoveryService:
         except Exception as e:
             print(f"Scopus fallback error: {e}")
 
-        if not papers:
-            fallback = self._get_fallback_academic_papers(query)
-            for f in fallback:
-                f["source"] = "Scopus (Elsevier)"
-            return fallback[:limit]
-
         return papers[:limit]
 
     async def search_all(self, query: str, limit: int = 15, source: str = "all") -> List[Dict[str, Any]]:
@@ -441,10 +435,7 @@ class AcademicDiscoveryService:
             except Exception as e:
                 print(f"OpenAlex fallback note: {e}")
 
-        if not results:
-            results = self._get_fallback_academic_papers(clean_query)
-
-        # Deduplicate by DOI or normalized title
+        # Deduplicate by DOI or normalized title (never return fabricated dummy papers)
         deduped = {}
         for paper in results:
             key = paper.get("doi") or paper.get("title", "").lower().strip()

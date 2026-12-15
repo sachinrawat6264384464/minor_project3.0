@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from typing import List, Optional
 import re
@@ -135,12 +136,13 @@ async def assistant_chat(
             }
 
         effective_provider = data.provider or llm_service.get_user_provider(current_user.id)
-        chunks = rag_orchestrator.retrieve_context(
+        chunks = await run_in_threadpool(
+            rag_orchestrator.retrieve_context,
             db=db,
             project_id=project.id,
             query=data.message,
             strategy="hybrid",
-            top_k=3 if effective_provider == "ollama" else 4
+            top_k=3 if effective_provider == "ollama" else 4,
         )
         if chunks and len(chunks) > 0:
             citations = citation_builder.build_citations(chunks)
@@ -212,14 +214,18 @@ async def chat_with_collection(
         db.refresh(assistant_msg)
         return assistant_msg
 
-    # 3. Retrieve Relevant Chunks via RAG Pipeline
-    chunks = rag_orchestrator.retrieve_context(
+    # 3. Retrieve Relevant Chunks via RAG Pipeline (in threadpool so concurrent requests never stall)
+    user_prefs = current_user.preferences if isinstance(current_user.preferences, dict) else {}
+    pref_top_k = int(user_prefs.get("top_k", 5) or 5)
+    top_k_val = min(pref_top_k, 3) if effective_provider == "ollama" else max(3, min(15, pref_top_k))
+    chunks = await run_in_threadpool(
+        rag_orchestrator.retrieve_context,
         db=db,
         project_id=project.id,
         query=chat_in.message,
         paper_ids=chat_in.paper_ids,
         strategy=chat_in.strategy or "hybrid",
-        top_k=3 if effective_provider == "ollama" else 5
+        top_k=top_k_val,
     )
 
     if not chunks:
@@ -284,6 +290,58 @@ def switch_llm_provider(
         "active_provider": new_provider,
         "message": f"Active AI provider switched to {new_provider.upper()} for your session"
     }
+
+@router.get("/project/{project_id}/history")
+def get_project_chat_history(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = verify_project_ownership(db, project_id, current_user)
+    conv = (
+        db.query(Conversation)
+        .filter(Conversation.project_id == project.id)
+        .order_by(Conversation.created_at.desc())
+        .first()
+    )
+    if not conv:
+        return {"conversation_id": None, "messages": []}
+
+    msgs = (
+        db.query(Message)
+        .filter(Message.conversation_id == conv.id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+    return {
+        "conversation_id": conv.id,
+        "messages": [
+            {
+                "id": m.id,
+                "conversation_id": m.conversation_id,
+                "role": m.role,
+                "content": m.content,
+                "citations": m.citations or [],
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+            }
+            for m in msgs
+        ],
+    }
+
+
+@router.delete("/project/{project_id}/history")
+def clear_project_chat_history(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = verify_project_ownership(db, project_id, current_user)
+    convs = db.query(Conversation).filter(Conversation.project_id == project.id).all()
+    for c in convs:
+        db.delete(c)
+    db.commit()
+    return {"status": "cleared"}
+
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationResponse)
 def get_conversation_history(

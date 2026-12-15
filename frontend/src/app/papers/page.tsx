@@ -1,15 +1,11 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import Link from "next/link";
 import { apiRequest, ApiError } from "@/lib/api";
-import {
-  getActiveWorkspaceId,
-  setActiveWorkspaceId,
-  getDiscoveryStorageKey,
-} from "@/lib/workspaceSession";
+import { notifyWorkspaceUpdated } from "@/lib/workspaceSession";
 import { Paper, Project } from "@/types";
 
 interface ParsedSearch {
@@ -104,57 +100,6 @@ export default function GlobalPapersPage() {
   const [batchSaving, setBatchSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const hydratedProjectRef = useRef<string>("");
-
-  const restoreStateForProject = useCallback((projectId: string) => {
-    hydratedProjectRef.current = "";
-    let nextQuery = "";
-    let nextSource = "all";
-    let nextLimitOption: "auto" | "5" | "10" | "15" | "20" = "auto";
-    let nextOpenAccessOnly = false;
-    let nextResults: any[] = [];
-    let nextMeta: { topic: string; requestedLimit: number; returnedCount: number } | null = null;
-    let nextSelected: Record<number, boolean> = {};
-    let nextSaved: Record<number, boolean> = {};
-    let nextStatus: string | null = null;
-
-    if (projectId) {
-      try {
-        const raw = sessionStorage.getItem(getDiscoveryStorageKey(projectId));
-        if (raw) {
-          const saved = JSON.parse(raw);
-          if (typeof saved.query === "string") nextQuery = saved.query;
-          if (typeof saved.source === "string") nextSource = saved.source;
-          if (["auto", "5", "10", "15", "20"].includes(saved.limitOption)) {
-            nextLimitOption = saved.limitOption;
-          }
-          if (typeof saved.openAccessOnly === "boolean") nextOpenAccessOnly = saved.openAccessOnly;
-          if (Array.isArray(saved.results)) nextResults = saved.results;
-          if (saved.lastSearchMeta) nextMeta = saved.lastSearchMeta;
-          if (saved.selectedIndices && typeof saved.selectedIndices === "object") {
-            nextSelected = saved.selectedIndices;
-          }
-          if (saved.savedIndices && typeof saved.savedIndices === "object") {
-            nextSaved = saved.savedIndices;
-          }
-          if (typeof saved.statusMessage === "string") nextStatus = saved.statusMessage;
-        }
-      } catch {
-        // Ignore malformed cache
-      }
-    }
-
-    setQuery(nextQuery);
-    setSource(nextSource);
-    setLimitOption(nextLimitOption);
-    setOpenAccessOnly(nextOpenAccessOnly);
-    setResults(nextResults);
-    setLastSearchMeta(nextMeta);
-    setSelectedIndices(nextSelected);
-    setSavedIndices(nextSaved);
-    setStatusMessage(nextStatus);
-    hydratedProjectRef.current = projectId;
-  }, []);
 
   const fetchSavedPaperKeys = useCallback(async (projectId: string) => {
     if (!projectId) {
@@ -179,11 +124,9 @@ export default function GlobalPapersPage() {
       const data = await apiRequest<Project[]>("/projects");
       setProjects(data);
       if (data.length > 0) {
-        const storedId = preferredProjectId || getActiveWorkspaceId();
         const resolved =
-          (storedId && data.find((p) => p.id === storedId)) || data[0];
+          (preferredProjectId && data.find((p) => p.id === preferredProjectId)) || data[0];
         setSelectedProjectId(resolved.id);
-        setActiveWorkspaceId(resolved.id, false);
       } else {
         setSelectedProjectId("");
       }
@@ -198,48 +141,15 @@ export default function GlobalPapersPage() {
   }, [loadProjects]);
 
   useEffect(() => {
+    setSelectedIndices({});
+    setSavedIndices({});
+    setStatusMessage(null);
     if (!selectedProjectId) {
-      restoreStateForProject("");
       setSavedPaperKeys(new Set());
       return;
     }
-    setActiveWorkspaceId(selectedProjectId, false);
-    restoreStateForProject(selectedProjectId);
     fetchSavedPaperKeys(selectedProjectId);
-  }, [selectedProjectId, restoreStateForProject, fetchSavedPaperKeys]);
-
-  useEffect(() => {
-    if (!selectedProjectId || hydratedProjectRef.current !== selectedProjectId) return;
-    try {
-      sessionStorage.setItem(
-        getDiscoveryStorageKey(selectedProjectId),
-        JSON.stringify({
-          query,
-          source,
-          limitOption,
-          openAccessOnly,
-          results,
-          lastSearchMeta,
-          selectedIndices,
-          savedIndices,
-          statusMessage,
-        })
-      );
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [
-    selectedProjectId,
-    query,
-    source,
-    limitOption,
-    openAccessOnly,
-    results,
-    lastSearchMeta,
-    selectedIndices,
-    savedIndices,
-    statusMessage,
-  ]);
+  }, [selectedProjectId, fetchSavedPaperKeys]);
 
   const handleClearResults = () => {
     setResults([]);
@@ -261,7 +171,7 @@ export default function GlobalPapersPage() {
     });
     setProjects([created]);
     setSelectedProjectId(created.id);
-    setActiveWorkspaceId(created.id, true);
+    notifyWorkspaceUpdated(created.id);
     return created.id;
   };
 
@@ -361,7 +271,7 @@ export default function GlobalPapersPage() {
     );
     await loadProjects(projectId);
     await fetchSavedPaperKeys(projectId);
-    setActiveWorkspaceId(projectId, true);
+    notifyWorkspaceUpdated(projectId);
   };
 
   const handleSaveSingle = async (item: any, idx: number) => {
@@ -432,7 +342,7 @@ export default function GlobalPapersPage() {
                   onChange={(e) => {
                     const nextId = e.target.value;
                     setSelectedProjectId(nextId);
-                    setActiveWorkspaceId(nextId, true);
+                    notifyWorkspaceUpdated(nextId);
                   }}
                   className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer w-full sm:w-auto"
                 >
@@ -594,6 +504,15 @@ export default function GlobalPapersPage() {
           )}
 
           {/* Results List */}
+          {lastSearchMeta && results.length === 0 && !loading && (
+            <div className="glass-royal-card p-6 sm:p-8 rounded-2xl text-center">
+              <p className="text-sm font-bold text-slate-900 mb-1">No Matching Papers Found</p>
+              <p className="text-xs text-slate-500">
+                No real publications matched &ldquo;{lastSearchMeta.topic}&rdquo;. Try concise English keywords (e.g., &ldquo;PyTorch deep learning&rdquo; or &ldquo;Vision Transformers&rdquo;).
+              </p>
+            </div>
+          )}
+
           <div className="space-y-4">
             {results.map((item, idx) => {
               const itemDoiKey = item.doi ? `doi:${String(item.doi).trim().toLowerCase()}` : "";

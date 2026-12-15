@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import threading
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.init_db import init_db
@@ -29,6 +30,9 @@ def startup_event():
         init_db(db)
     finally:
         db.close()
+    # Warm up local embedding model in background so first chat query never blocks the event loop
+    from app.rag.embeddings import embedding_service
+    threading.Thread(target=embedding_service._get_model, daemon=True).start()
 
 # Health Check
 @app.get("/health", tags=["Health"])

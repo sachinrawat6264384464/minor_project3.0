@@ -12,7 +12,10 @@ class LocalEmbeddingService:
         if self._model is None:
             try:
                 from sentence_transformers import SentenceTransformer
-                self._model = SentenceTransformer(self.model_name)
+                try:
+                    self._model = SentenceTransformer(self.model_name, local_files_only=True)
+                except Exception:
+                    self._model = SentenceTransformer(self.model_name)
             except Exception as e:
                 print(f"SentenceTransformers load note: {e}. Using deterministic local embedding vector fallback.")
                 self._model = False

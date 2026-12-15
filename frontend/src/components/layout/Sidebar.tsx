@@ -3,8 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { apiRequest } from "@/lib/api";
-import { getActiveWorkspaceId, setActiveWorkspaceId } from "@/lib/workspaceSession";
+import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 
 interface SidebarProps {
@@ -19,6 +18,8 @@ export default function Sidebar({ projectId }: SidebarProps) {
   const [activeProject, setActiveProject] = useState<Project | null>(null);
   const [showProjectDropdown, setShowProjectDropdown] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [projectsError, setProjectsError] = useState(false);
+  const [loadingProjects, setLoadingProjects] = useState(true);
   const [userName, setUserName] = useState<string>("Researcher");
   const [userRole, setUserRole] = useState<string>("Account");
 
@@ -32,17 +33,40 @@ export default function Sidebar({ projectId }: SidebarProps) {
     setMobileOpen(false);
   }, [pathname, projectId]);
 
-  const fetchProjects = useCallback(async (preferredId?: string) => {
+  const fetchCurrentUser = useCallback(async () => {
     try {
-      const data = await apiRequest<Project[]>("/projects");
+      const me = await apiRequest<{ full_name?: string; username?: string; email?: string; role?: string }>("/auth/me");
+      setUserName(me.full_name || me.username || me.email || "Researcher");
+      setUserRole((me.role || "researcher").toUpperCase());
+    } catch {
+      // Leave default display if unauthenticated
+    }
+  }, []);
+
+  const fetchProjects = useCallback(async (preferredId?: string) => {
+    setLoadingProjects(true);
+    setProjectsError(false);
+
+    const loadWithRetry = async () => {
+      try {
+        return await apiRequest<Project[]>("/projects");
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          throw err;
+        }
+        await new Promise((r) => setTimeout(r, 600));
+        return await apiRequest<Project[]>("/projects");
+      }
+    };
+
+    try {
+      const data = await loadWithRetry();
       setProjects(data);
-      const storedActiveId = getActiveWorkspaceId();
-      const targetId = projectId || preferredId || storedActiveId;
+      const targetId = projectId || preferredId;
       if (targetId) {
         const found = data.find((p) => p.id === targetId);
         if (found) {
           setActiveProject(found);
-          setActiveWorkspaceId(found.id, false);
           return;
         }
       }
@@ -50,38 +74,29 @@ export default function Sidebar({ projectId }: SidebarProps) {
         setActiveProject((prev) => {
           if (prev) {
             const refreshed = data.find((p) => p.id === prev.id);
-            if (refreshed) {
-              setActiveWorkspaceId(refreshed.id, false);
-              return refreshed;
-            }
+            if (refreshed) return refreshed;
           }
-          setActiveWorkspaceId(data[0].id, false);
           return data[0];
         });
       } else {
         setActiveProject(null);
       }
-    } catch {
-      setProjects([]);
-      setActiveProject(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setProjects([]);
+        setActiveProject(null);
+      } else {
+        setProjectsError(true);
+      }
+    } finally {
+      setLoadingProjects(false);
     }
   }, [projectId]);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const storedUser = localStorage.getItem("user");
-        if (storedUser) {
-          const parsed = JSON.parse(storedUser);
-          setUserName(parsed.full_name || parsed.username || parsed.email || "Researcher");
-          setUserRole((parsed.role || "researcher").toUpperCase());
-        }
-      } catch {
-        // ignore storage parse issues
-      }
-    }
+    fetchCurrentUser();
     fetchProjects();
-  }, [fetchProjects]);
+  }, [fetchCurrentUser, fetchProjects]);
 
   useEffect(() => {
     const handleWorkspaceUpdated = (evt: Event) => {
@@ -182,7 +197,17 @@ export default function Sidebar({ projectId }: SidebarProps) {
 
           {showProjectDropdown && (
             <div className="absolute top-full left-0 right-0 mt-2 bg-royal-900 border border-royal-700 rounded-xl shadow-2xl p-2 z-50 space-y-1 max-h-60 overflow-y-auto">
-              {projects.length === 0 ? (
+              {projectsError ? (
+                <button
+                  type="button"
+                  onClick={() => fetchProjects()}
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-rose-200 hover:bg-royal-800"
+                >
+                  Unable to reach backend. Tap to retry
+                </button>
+              ) : loadingProjects && projects.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-royal-300">Loading workspaces...</p>
+              ) : projects.length === 0 ? (
                 <Link
                   href="/dashboard"
                   onClick={() => {
@@ -199,7 +224,6 @@ export default function Sidebar({ projectId }: SidebarProps) {
                     key={p.id}
                     onClick={() => {
                       setActiveProject(p);
-                      setActiveWorkspaceId(p.id, true);
                       setShowProjectDropdown(false);
                       setMobileOpen(false);
                       router.push(`/workspace/${p.id}`);

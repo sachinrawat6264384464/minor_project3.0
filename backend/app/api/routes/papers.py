@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, BackgroundTasks
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from typing import List, Optional
 import os
@@ -115,7 +116,10 @@ async def batch_process_papers(
             papers_needing_pdf.append((paper.id, item.pdf_url))
 
     if papers_to_index:
-        embeddings = embedding_service.embed_documents([txt for _, txt in papers_to_index])
+        embeddings = await run_in_threadpool(
+            embedding_service.embed_documents,
+            [txt for _, txt in papers_to_index],
+        )
         for idx, (paper, summary_content) in enumerate(papers_to_index):
             emb0 = embeddings[idx] if idx < len(embeddings) else []
             db.add(PaperSection(

@@ -48,6 +48,7 @@ export default function ChatEntryPage() {
           primary_question: "What are the main findings, methods, and gaps in this literature?",
         }),
       });
+      window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId: created.id } }));
       router.push(`/chat/${created.id}`);
     } catch (err: any) {
       alert("Failed to create workspace: " + (err?.message || err));

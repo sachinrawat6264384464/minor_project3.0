@@ -5,25 +5,25 @@ import { useParams } from "next/navigation";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
-import { setActiveWorkspaceId } from "@/lib/workspaceSession";
 import { Message, Citation, Project } from "@/types";
+
+const WELCOME_MESSAGE: Message = {
+  id: "m-welcome",
+  conversation_id: "welcome",
+  role: "assistant",
+  content: "Hello! I am your AI Research Assistant. Ask any academic question across your saved papers and I will answer with verifiable page citations.",
+  citations: [],
+  created_at: new Date().toISOString()
+};
 
 export default function ResearchChatPage() {
   const params = useParams();
   const projectId = (params?.projectId as string) || "";
 
   const [project, setProject] = useState<Project | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "m-welcome",
-      conversation_id: "c1",
-      role: "assistant",
-      content: "Hello! I am your AI Research Assistant. Ask any academic question across your saved papers and I will answer with verifiable page citations.",
-      citations: [],
-      created_at: new Date().toISOString()
-    }
-  ]);
+  const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE]);
   const [inputMsg, setInputMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [strategy, setStrategy] = useState<"hybrid" | "dense" | "bm25">("hybrid");
@@ -33,19 +33,11 @@ export default function ResearchChatPage() {
 
   useEffect(() => {
     setSelectedCitation(null);
-    setMessages([
-      {
-        id: "m-welcome",
-        conversation_id: "c1",
-        role: "assistant",
-        content: "Hello! I am your AI Research Assistant. Ask any academic question across your saved papers and I will answer with verifiable page citations.",
-        citations: [],
-        created_at: new Date().toISOString()
-      }
-    ]);
+    setConversationId(null);
+    setMessages([WELCOME_MESSAGE]);
     if (projectId) {
-      setActiveWorkspaceId(projectId, false);
       fetchProjectInfo();
+      fetchChatHistory();
     } else {
       setApiError("No project selected. Please open a workspace from the Dashboard.");
     }
@@ -67,6 +59,22 @@ export default function ResearchChatPage() {
       } else {
         setApiError(err?.message || "Failed to load project workspace.");
       }
+    }
+  };
+
+  const fetchChatHistory = async () => {
+    try {
+      const data = await apiRequest<{ conversation_id: string | null; messages: Message[] }>(
+        `/chat/project/${projectId}/history`
+      );
+      if (data.conversation_id) {
+        setConversationId(data.conversation_id);
+      }
+      if (data.messages && data.messages.length > 0) {
+        setMessages(data.messages);
+      }
+    } catch {
+      // Ignore if history endpoint fails before project check
     }
   };
 
@@ -112,10 +120,14 @@ export default function ResearchChatPage() {
         method: "POST",
         body: JSON.stringify({
           project_id: projectId,
+          conversation_id: conversationId,
           message: text,
           strategy: strategy
         })
       });
+      if (resp.conversation_id) {
+        setConversationId(resp.conversation_id);
+      }
       setMessages((prev) => [...prev, resp]);
     } catch (err: any) {
       const errMsg = err?.message || "Failed to retrieve grounded response from backend API.";
@@ -140,19 +152,17 @@ export default function ResearchChatPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleClearChat = () => {
-    if (confirm("Clear current conversation history?")) {
-      setMessages([
-        {
-          id: "m-welcome",
-          conversation_id: "c1",
-          role: "assistant",
-          content: "Conversation cleared. Ready for your next research inquiry across the indexed paper collection.",
-          citations: [],
-          created_at: new Date().toISOString()
-        }
-      ]);
+  const handleClearChat = async () => {
+    if (!confirm("Clear current conversation history?")) return;
+    try {
+      if (projectId) {
+        await apiRequest(`/chat/project/${projectId}/history`, { method: "DELETE" });
+      }
+      setConversationId(null);
       setSelectedCitation(null);
+      setMessages([WELCOME_MESSAGE]);
+    } catch (err: any) {
+      setApiError(err?.message || "Failed to clear conversation history.");
     }
   };
 

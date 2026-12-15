@@ -48,6 +48,7 @@ export default function WorkspaceEntryPage() {
           primary_question: "What are the key methodologies, findings, and limitations?",
         }),
       });
+      window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId: created.id } }));
       router.push(`/workspace/${created.id}`);
     } catch (err: any) {
       alert("Failed to create workspace: " + (err?.message || err));

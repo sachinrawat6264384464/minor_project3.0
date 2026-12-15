@@ -123,10 +123,6 @@ export default function Sidebar({ projectId }: SidebarProps) {
       label: "Research Gap Finder",
       href: currentProjId ? `/research-gaps/${currentProjId}` : "/dashboard",
     },
-    {
-      label: "Knowledge Graph",
-      href: currentProjId ? `/trends/${currentProjId}` : "/dashboard",
-    },
   ];
 
   const sidebarBody = (isMobileDrawer: boolean) => (

@@ -383,6 +383,62 @@ class AcademicDiscoveryService:
 
         return papers[:limit]
 
+    async def search_pubmed(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
+        """Search biomedical and life-science literature via NCBI PubMed E-utilities."""
+        papers: List[Dict[str, Any]] = []
+        encoded_query = urllib.parse.quote(query)
+        esearch_url = (
+            f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+            f"?db=pubmed&term={encoded_query}&retmax={limit}&retmode=json"
+        )
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                s_resp = await client.get(esearch_url, headers=self.headers)
+                if s_resp.status_code != 200:
+                    return []
+                pmids = s_resp.json().get("esearchresult", {}).get("idlist", [])
+                if not pmids:
+                    return []
+
+                ids_str = ",".join(pmids[:limit])
+                esummary_url = (
+                    f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
+                    f"?db=pubmed&id={ids_str}&retmode=json"
+                )
+                sum_resp = await client.get(esummary_url, headers=self.headers)
+                if sum_resp.status_code != 200:
+                    return []
+                result_map = sum_resp.json().get("result", {})
+                for pmid in pmids[:limit]:
+                    item = result_map.get(pmid)
+                    if not isinstance(item, dict):
+                        continue
+                    authors = [a.get("name", "") for a in item.get("authors", []) if a.get("name")]
+                    pub_date = str(item.get("pubdate") or "")
+                    year_match = re.search(r"\b(19|20)\d{2}\b", pub_date)
+                    year = int(year_match.group(0)) if year_match else None
+                    doi = None
+                    for aid in item.get("articleids", []):
+                        if aid.get("idtype") == "doi":
+                            doi = aid.get("value")
+                            break
+                    papers.append({
+                        "title": item.get("title") or "Untitled PubMed Article",
+                        "doi": doi,
+                        "abstract": f"Indexed in PubMed (PMID: {pmid}). Source journal: {item.get('fulljournalname') or item.get('source') or 'PubMed'}.",
+                        "authors": authors,
+                        "year": year,
+                        "venue": item.get("fulljournalname") or item.get("source") or "PubMed (NCBI)",
+                        "citation_count": 0,
+                        "source_url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
+                        "pdf_url": None,
+                        "is_open_access": False,
+                        "source": "PubMed (NCBI)",
+                    })
+        except Exception as e:
+            print(f"PubMed search note: {e}")
+        return papers[:limit]
+
     async def search_all(self, query: str, limit: int = 15, source: str = "all") -> List[Dict[str, Any]]:
         """
         Unified multi-source academic paper search:
@@ -402,6 +458,8 @@ class AcademicDiscoveryService:
             return (await self.search_openalex(clean_query, limit=effective_limit))[:effective_limit]
         elif source == "semanticscholar":
             return (await self.search_semantic_scholar(clean_query, limit=effective_limit))[:effective_limit]
+        elif source == "pubmed":
+            return (await self.search_pubmed(clean_query, limit=effective_limit))[:effective_limit]
 
         results = []
         per_source_limit = max(2, min(effective_limit, (effective_limit + 2) // 3))

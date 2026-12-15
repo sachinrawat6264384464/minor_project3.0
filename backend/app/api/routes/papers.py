@@ -57,6 +57,7 @@ async def batch_process_papers(
     target_project_id = project.id
 
     titles = [item.title for item in batch_in.papers]
+    dois = [item.doi for item in batch_in.papers if item.doi]
     existing_map = {
         p.title: p
         for p in db.query(Paper).filter(
@@ -64,13 +65,21 @@ async def batch_process_papers(
             Paper.title.in_(titles)
         ).all()
     } if titles else {}
+    existing_doi_map = {
+        p.doi: p
+        for p in db.query(Paper).filter(
+            Paper.project_id == target_project_id,
+            Paper.doi.in_(dois)
+        ).all()
+        if p.doi
+    } if dois else {}
 
     papers_to_index = []
     papers_needing_pdf = []
     all_papers = []
 
     for item in batch_in.papers:
-        paper = existing_map.get(item.title)
+        paper = (existing_doi_map.get(item.doi) if item.doi else None) or existing_map.get(item.title)
         if not paper:
             paper = Paper(
                 project_id=target_project_id,
@@ -88,6 +97,8 @@ async def batch_process_papers(
             )
             db.add(paper)
             existing_map[item.title] = paper
+            if item.doi:
+                existing_doi_map[item.doi] = paper
         all_papers.append((paper, item))
 
     db.flush()

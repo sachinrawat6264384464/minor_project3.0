@@ -433,6 +433,7 @@ export default function GlobalPapersPage() {
                   <option value="scopus">Scopus</option>
                   <option value="openalex">OpenAlex</option>
                   <option value="semanticscholar">Semantic Scholar</option>
+                  <option value="pubmed">PubMed (NCBI)</option>
                 </select>
               </div>
 

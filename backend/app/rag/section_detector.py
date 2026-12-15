@@ -318,17 +318,28 @@ class SectionDetector:
                 page_text_lines: List[str] = []
                 page_segments: List[Dict[str, Any]] = []
                 active_seg_lines: List[str] = []
+                active_seg_bboxes: List[Tuple[float, float, float, float]] = []
                 seg_orig = current_original_heading
                 seg_norm = current_normalized_section
 
                 def flush_segment():
                     if active_seg_lines:
+                        bbox_union = None
+                        if active_seg_bboxes:
+                            bbox_union = [
+                                round(min(b[0] for b in active_seg_bboxes), 2),
+                                round(min(b[1] for b in active_seg_bboxes), 2),
+                                round(max(b[2] for b in active_seg_bboxes), 2),
+                                round(max(b[3] for b in active_seg_bboxes), 2),
+                            ]
                         page_segments.append({
                             "text": "\n".join(active_seg_lines),
                             "original_section": seg_orig,
                             "normalized_section": seg_norm,
+                            "bbox": bbox_union,
                         })
                         active_seg_lines.clear()
+                        active_seg_bboxes.clear()
 
                 for line_info in page_lines:
                     txt = line_info["text"]
@@ -361,6 +372,9 @@ class SectionDetector:
                             })
 
                     active_seg_lines.append(txt)
+                    line_bbox = line_info.get("bbox")
+                    if line_bbox and len(line_bbox) == 4:
+                        active_seg_bboxes.append(tuple(float(v) for v in line_bbox))
 
                     sec_key = current_normalized_section or "Unknown"
                     if sec_key not in sections_map:

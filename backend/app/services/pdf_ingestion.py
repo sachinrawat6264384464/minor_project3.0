@@ -90,6 +90,7 @@ class PDFIngestionService:
                         "chunk_metadata": {
                             "original_section": orig_sec,
                             "normalized_section": norm_sec,
+                            "bbox": seg.get("bbox"),
                         },
                     })
 

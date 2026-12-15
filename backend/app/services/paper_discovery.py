@@ -1,7 +1,77 @@
 import httpx
-from typing import List, Dict, Any, Optional
+import re
+from typing import List, Dict, Any, Optional, Tuple
 import urllib.parse
 from app.core.config import settings
+
+
+def parse_search_query(raw_query: str, requested_limit: Optional[int] = None) -> Tuple[str, int]:
+    """
+    Extract an optional paper count and clean academic topic from natural-language queries
+    like 'give me a 5 health care' or 'top 3 NLP papers' while leaving technical tokens
+    (e.g., '2024', '5G', 'GPT-4') intact.
+    """
+    text = re.sub(r"\s+", " ", (raw_query or "").strip())
+    default_limit = max(1, min(int(requested_limit or 10), 50))
+    if not text:
+        return "", default_limit
+
+    detected_count: Optional[int] = None
+    cleaned = text
+
+    # 1. Request phrase + number: "give me a 5 health care", "top 5 healthcare", "find 3 NLP"
+    req_match = re.search(
+        r"(?i)\b(?:give\s+me|find\s+me|show\s+me|get\s+me|fetch\s+me|give|find|show|get|fetch|need|want|top|best|latest|first|mujhe)\s+(?:a|an|the|about|around|only|just)?\s*(\d{1,2})\b(?![a-zA-Z0-9%])",
+        cleaned,
+    )
+    if req_match:
+        n = int(req_match.group(1))
+        if 1 <= n <= 50:
+            detected_count = n
+            cleaned = (cleaned[:req_match.start()] + " " + cleaned[req_match.end():]).strip()
+
+    # 2. Number before paper nouns: "5 research papers on healthcare", "5 healthcare papers"
+    if detected_count is None:
+        noun_match = re.search(
+            r"(?i)(?<![\w-])(\d{1,2})\s+(?:research\s+)?(?:papers?|articles?|studies|publications?|documents?|docs?)\b",
+            cleaned,
+        )
+        if noun_match:
+            n = int(noun_match.group(1))
+            if 1 <= n <= 50:
+                detected_count = n
+                cleaned = (cleaned[:noun_match.start()] + " " + cleaned[noun_match.end():]).strip()
+
+    # 3. Leading standalone count: "5 health care"
+    if detected_count is None:
+        lead_match = re.match(r"^(\d{1,2})\s+(?=[a-zA-Z])", cleaned)
+        if lead_match:
+            n = int(lead_match.group(1))
+            if 1 <= n <= 50:
+                detected_count = n
+                cleaned = cleaned[lead_match.end():].strip()
+
+    if detected_count is not None:
+        # Strip leftover filler phrases around the extracted count
+        cleaned = re.sub(
+            r"(?i)^(?:please|pls|i\s+need|i\s+want|search\s+for|looking\s+for|about|on|of|for|ke)\b\s*",
+            "",
+            cleaned,
+        ).strip()
+        cleaned = re.sub(
+            r"(?i)\b(?:ke\s+)?(?:research\s+)?(?:papers?|articles?|studies|publications?)\b",
+            " ",
+            cleaned,
+        )
+        cleaned = re.sub(r"(?i)^(?:on|about|of|for|in|ke)\b\s*", "", cleaned).strip()
+        cleaned = re.sub(r"(?i)\s*\b(?:chahiye|please|pls)$", "", cleaned).strip()
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+
+    effective_limit = detected_count if detected_count is not None else default_limit
+    if not cleaned:
+        cleaned = text
+
+    return cleaned, effective_limit
 
 class AcademicDiscoveryService:
     def __init__(self):
@@ -50,7 +120,7 @@ class AcademicDiscoveryService:
                                 "source": "Google Scholar (SerpAPI)"
                             })
                         if papers:
-                            return papers
+                            return papers[:limit]
             except Exception as e:
                 print(f"SerpAPI search note: {e}. Falling back to OpenAlex & curated Scholar index.")
 
@@ -60,12 +130,12 @@ class AcademicDiscoveryService:
             if openalex_papers:
                 for p in openalex_papers:
                     p["source"] = "Google Scholar / Open Index"
-                return openalex_papers
+                return openalex_papers[:limit]
         except Exception as e:
             print(f"OpenAlex fallback note: {e}")
 
         # Fallback 2: Domain-relevant academic synthesis for the query
-        return self._get_fallback_academic_papers(query)
+        return self._get_fallback_academic_papers(query)[:limit]
 
     async def search_openalex(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Search papers from OpenAlex open API."""
@@ -206,7 +276,7 @@ class AcademicDiscoveryService:
                         })
         except Exception as e:
             print(f"Papers With Code search error: {e}")
-        return papers
+        return papers[:limit]
 
     async def search_scopus(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """
@@ -271,7 +341,7 @@ class AcademicDiscoveryService:
                                 "source": "Scopus (Elsevier)"
                             })
                         if papers:
-                            return papers
+                            return papers[:limit]
             except Exception as e:
                 print(f"Scopus API direct error: {e}. Falling back to indexed Scopus journals.")
 
@@ -317,9 +387,9 @@ class AcademicDiscoveryService:
             fallback = self._get_fallback_academic_papers(query)
             for f in fallback:
                 f["source"] = "Scopus (Elsevier)"
-            return fallback
+            return fallback[:limit]
 
-        return papers
+        return papers[:limit]
 
     async def search_all(self, query: str, limit: int = 15, source: str = "all") -> List[Dict[str, Any]]:
         """
@@ -328,50 +398,53 @@ class AcademicDiscoveryService:
         - Papers With Code (with GitHub code repositories)
         - Scopus (Elsevier peer-reviewed database)
         """
+        clean_query, effective_limit = parse_search_query(query, limit)
+
         if source in ["serpapi", "google_scholar"]:
-            return await self.search_serpapi_google_scholar(query, limit=limit)
+            return (await self.search_serpapi_google_scholar(clean_query, limit=effective_limit))[:effective_limit]
         elif source in ["paperswithcode", "papers_with_code"]:
-            return await self.search_papers_with_code(query, limit=limit)
+            return (await self.search_papers_with_code(clean_query, limit=effective_limit))[:effective_limit]
         elif source == "scopus":
-            return await self.search_scopus(query, limit=limit)
+            return (await self.search_scopus(clean_query, limit=effective_limit))[:effective_limit]
         elif source == "openalex":
-            return await self.search_openalex(query, limit=limit)
+            return (await self.search_openalex(clean_query, limit=effective_limit))[:effective_limit]
         elif source == "semanticscholar":
-            return await self.search_semantic_scholar(query, limit=limit)
+            return (await self.search_semantic_scholar(clean_query, limit=effective_limit))[:effective_limit]
 
         results = []
-        
+        per_source_limit = max(2, min(effective_limit, (effective_limit + 2) // 3))
+
         # 1. SerpAPI Google Scholar
         try:
-            serp_results = await self.search_serpapi_google_scholar(query, limit=max(4, limit // 3))
+            serp_results = await self.search_serpapi_google_scholar(clean_query, limit=per_source_limit)
             results.extend(serp_results)
         except Exception as e:
             print(f"SerpAPI search note: {e}")
 
         # 2. Papers With Code (Papers with Code repositories)
         try:
-            pwc_results = await self.search_papers_with_code(query, limit=max(4, limit // 3))
+            pwc_results = await self.search_papers_with_code(clean_query, limit=per_source_limit)
             results.extend(pwc_results)
         except Exception as e:
             print(f"Papers With Code note: {e}")
 
         # 3. Scopus (Elsevier peer-reviewed papers)
         try:
-            scopus_results = await self.search_scopus(query, limit=max(4, limit // 3))
+            scopus_results = await self.search_scopus(clean_query, limit=per_source_limit)
             results.extend(scopus_results)
         except Exception as e:
             print(f"Scopus search note: {e}")
 
         # 4. Fallback if still low count
-        if len(results) < limit:
+        if len(results) < effective_limit:
             try:
-                openalex_results = await self.search_openalex(query, limit=limit - len(results))
+                openalex_results = await self.search_openalex(clean_query, limit=effective_limit - len(results))
                 results.extend(openalex_results)
             except Exception as e:
                 print(f"OpenAlex fallback note: {e}")
 
         if not results:
-            results = self._get_fallback_academic_papers(query)
+            results = self._get_fallback_academic_papers(clean_query)
 
         # Deduplicate by DOI or normalized title
         deduped = {}
@@ -380,7 +453,7 @@ class AcademicDiscoveryService:
             if key not in deduped:
                 deduped[key] = paper
 
-        return list(deduped.values())[:limit]
+        return list(deduped.values())[:effective_limit]
 
     def _get_fallback_academic_papers(self, query: str) -> List[Dict[str, Any]]:
         return [
@@ -414,6 +487,5 @@ class AcademicDiscoveryService:
             }
         ]
 
-import re
 discovery_service = AcademicDiscoveryService()
 

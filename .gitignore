@@ -5,7 +5,7 @@
 backend/.env
 frontend/.env.local
 frontend/.env*.local
-
+practis.py
 # Python
 __pycache__/
 *.py[cod]

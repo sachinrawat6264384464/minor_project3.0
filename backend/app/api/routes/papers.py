@@ -14,7 +14,7 @@ from app.schemas.extraction import (
     ExtractionTriggerResponse,
     PaperAnalysisResponse,
 )
-from app.services.paper_discovery import discovery_service
+from app.services.paper_discovery import discovery_service, parse_search_query
 from app.services.pdf_ingestion import pdf_ingestion_service
 from app.services.extraction_service import extraction_service, ExtractionConflictError
 from app.services.llm_service import llm_service, VALID_PROVIDERS
@@ -28,12 +28,19 @@ async def search_academic_papers(
     query_in: PaperSearchQuery,
     current_user: User = Depends(get_current_user)
 ):
+    clean_query, effective_limit = parse_search_query(query_in.query, query_in.limit)
     results = await discovery_service.search_all(
-        query=query_in.query,
-        limit=query_in.limit or 10,
+        query=clean_query,
+        limit=effective_limit,
         source=query_in.source or "all"
     )
-    return {"query": query_in.query, "count": len(results), "papers": results}
+    return {
+        "query": clean_query,
+        "original_query": query_in.query,
+        "requested_limit": effective_limit,
+        "count": len(results),
+        "papers": results,
+    }
 
 @router.post("/batch-process")
 async def batch_process_papers(

@@ -1,40 +1,203 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import Link from "next/link";
+import { Search, Copy, Check, X } from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
+
+interface ParsedSearch {
+  cleanQuery: string;
+  detectedCount: number | null;
+  effectiveLimit: number;
+}
+
+function parseSearchQuery(rawQuery: string, explicitLimit: number | null = null): ParsedSearch {
+  const text = rawQuery.replace(/\s+/g, " ").trim();
+  const fallbackLimit = explicitLimit ?? 10;
+  if (!text) {
+    return { cleanQuery: "", detectedCount: null, effectiveLimit: fallbackLimit };
+  }
+
+  let detectedCount: number | null = null;
+  let cleaned = text;
+
+  // 1. Request verb + optional article + count: "give me a 5 health care", "top 5 healthcare"
+  const reqRegex =
+    /\b(?:give\s+me|find\s+me|show\s+me|get\s+me|fetch\s+me|give|find|show|get|fetch|need|want|top|best|latest|first|mujhe)\s+(?:a|an|the|about|around|only|just)?\s*(\d{1,2})\b(?![a-zA-Z0-9%])/i;
+  const reqMatch = cleaned.match(reqRegex);
+  if (reqMatch && reqMatch.index !== undefined) {
+    const n = Number(reqMatch[1]);
+    if (n >= 1 && n <= 50) {
+      detectedCount = n;
+      cleaned = (cleaned.slice(0, reqMatch.index) + " " + cleaned.slice(reqMatch.index + reqMatch[0].length)).trim();
+    }
+  }
+
+  // 2. Count before paper nouns: "5 research papers on healthcare", "5 healthcare papers"
+  if (detectedCount === null) {
+    const nounRegex =
+      /(?:^|\s)(\d{1,2})\s+(?:research\s+)?(?:papers?|articles?|studies|publications?|documents?|docs?)\b/i;
+    const nounMatch = cleaned.match(nounRegex);
+    if (nounMatch && nounMatch.index !== undefined) {
+      const n = Number(nounMatch[1]);
+      if (n >= 1 && n <= 50) {
+        detectedCount = n;
+        cleaned = (cleaned.slice(0, nounMatch.index) + " " + cleaned.slice(nounMatch.index + nounMatch[0].length)).trim();
+      }
+    }
+  }
+
+  // 3. Leading standalone count: "5 health care"
+  if (detectedCount === null) {
+    const leadMatch = cleaned.match(/^(\d{1,2})\s+(?=[a-zA-Z])/);
+    if (leadMatch) {
+      const n = Number(leadMatch[1]);
+      if (n >= 1 && n <= 50) {
+        detectedCount = n;
+        cleaned = cleaned.slice(leadMatch[0].length).trim();
+      }
+    }
+  }
+
+  if (detectedCount !== null) {
+    cleaned = cleaned
+      .replace(/^(?:please|pls|i\s+need|i\s+want|search\s+for|looking\s+for|about|on|of|for|ke)\b\s*/i, "")
+      .replace(/\b(?:ke\s+)?(?:research\s+)?(?:papers?|articles?|studies|publications?)\b/gi, " ")
+      .replace(/^(?:on|about|of|for|in|ke)\b\s*/i, "")
+      .replace(/\s*\b(?:chahiye|please|pls)$/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  return {
+    cleanQuery: cleaned || text,
+    detectedCount,
+    effectiveLimit: explicitLimit ?? detectedCount ?? 10,
+  };
+}
+
+function getDiscoveryStorageKey(): string {
+  if (typeof window === "undefined") return "researchlens_discovery_state";
+  const token = localStorage.getItem("token") || "anon";
+  return `researchlens_discovery_state:${token.slice(-12)}`;
+}
 
 export default function GlobalPapersPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("all");
+  const [limitOption, setLimitOption] = useState<"auto" | "5" | "10" | "15" | "20">("auto");
   const [openAccessOnly, setOpenAccessOnly] = useState(false);
+  const [copiedQuery, setCopiedQuery] = useState(false);
   const [results, setResults] = useState<any[]>([]);
+  const [lastSearchMeta, setLastSearchMeta] = useState<{
+    topic: string;
+    requestedLimit: number;
+    returnedCount: number;
+  } | null>(null);
   const [selectedIndices, setSelectedIndices] = useState<Record<number, boolean>>({});
   const [savedIndices, setSavedIndices] = useState<Record<number, boolean>>({});
   const [savingIdx, setSavingIdx] = useState<number | null>(null);
   const [batchSaving, setBatchSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    loadProjects();
+    let restoredProjectId = "";
+    try {
+      const raw = sessionStorage.getItem(getDiscoveryStorageKey());
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (typeof saved.query === "string") setQuery(saved.query);
+        if (typeof saved.source === "string") setSource(saved.source);
+        if (["auto", "5", "10", "15", "20"].includes(saved.limitOption)) {
+          setLimitOption(saved.limitOption);
+        }
+        if (typeof saved.openAccessOnly === "boolean") setOpenAccessOnly(saved.openAccessOnly);
+        if (Array.isArray(saved.results)) setResults(saved.results);
+        if (saved.lastSearchMeta) setLastSearchMeta(saved.lastSearchMeta);
+        if (saved.selectedIndices && typeof saved.selectedIndices === "object") {
+          setSelectedIndices(saved.selectedIndices);
+        }
+        if (saved.savedIndices && typeof saved.savedIndices === "object") {
+          setSavedIndices(saved.savedIndices);
+        }
+        if (typeof saved.statusMessage === "string") setStatusMessage(saved.statusMessage);
+        if (typeof saved.selectedProjectId === "string") {
+          restoredProjectId = saved.selectedProjectId;
+          setSelectedProjectId(saved.selectedProjectId);
+        }
+      }
+    } catch {
+      // Ignore malformed sessionStorage cache
+    } finally {
+      setHydrated(true);
+    }
+
+    loadProjects(restoredProjectId);
   }, []);
 
-  const loadProjects = async () => {
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      sessionStorage.setItem(
+        getDiscoveryStorageKey(),
+        JSON.stringify({
+          selectedProjectId,
+          query,
+          source,
+          limitOption,
+          openAccessOnly,
+          results,
+          lastSearchMeta,
+          selectedIndices,
+          savedIndices,
+          statusMessage,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    hydrated,
+    selectedProjectId,
+    query,
+    source,
+    limitOption,
+    openAccessOnly,
+    results,
+    lastSearchMeta,
+    selectedIndices,
+    savedIndices,
+    statusMessage,
+  ]);
+
+  const loadProjects = async (preferredProjectId = "") => {
     try {
       const data = await apiRequest<Project[]>("/projects");
       setProjects(data);
       if (data.length > 0) {
-        setSelectedProjectId(data[0].id);
+        const hasPreferred = preferredProjectId && data.some((p) => p.id === preferredProjectId);
+        if (!hasPreferred) {
+          setSelectedProjectId((prev) => (prev && data.some((p) => p.id === prev) ? prev : data[0].id));
+        }
       }
     } catch {
       setProjects([]);
     }
+  };
+
+  const handleClearResults = () => {
+    setResults([]);
+    setLastSearchMeta(null);
+    setSelectedIndices({});
+    setSavedIndices({});
+    setStatusMessage(null);
   };
 
   const ensureProjectId = async (): Promise<string> => {
@@ -52,9 +215,37 @@ export default function GlobalPapersPage() {
     return created.id;
   };
 
+  const parsedPreview = useMemo(
+    () => parseSearchQuery(query, limitOption === "auto" ? null : Number(limitOption)),
+    [query, limitOption]
+  );
+
+  const handleCopyQuery = async () => {
+    if (!query.trim()) return;
+    try {
+      await navigator.clipboard.writeText(query);
+      setCopiedQuery(true);
+      setTimeout(() => setCopiedQuery(false), 1800);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = query;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+      setCopiedQuery(true);
+      setTimeout(() => setCopiedQuery(false), 1800);
+    }
+  };
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
+
+    const parsed = parseSearchQuery(query, limitOption === "auto" ? null : Number(limitOption));
+    const fetchLimit = openAccessOnly ? Math.min(30, parsed.effectiveLimit * 3) : parsed.effectiveLimit;
 
     try {
       setLoading(true);
@@ -64,16 +255,22 @@ export default function GlobalPapersPage() {
       const resp = await apiRequest<{ papers: any[] }>("/papers/search", {
         method: "POST",
         body: JSON.stringify({
-          query,
+          query: parsed.cleanQuery,
           source,
-          limit: 15,
+          limit: fetchLimit,
         }),
       });
       let filtered = resp.papers || [];
       if (openAccessOnly) {
         filtered = filtered.filter((p) => p.is_open_access);
       }
-      setResults(filtered);
+      const bounded = filtered.slice(0, parsed.effectiveLimit);
+      setResults(bounded);
+      setLastSearchMeta({
+        topic: parsed.cleanQuery,
+        requestedLimit: parsed.effectiveLimit,
+        returnedCount: bounded.length,
+      });
     } catch (err: any) {
       alert("Search error: " + (err?.message || err));
     } finally {
@@ -213,14 +410,44 @@ export default function GlobalPapersPage() {
           {/* Search Bar & Filters Form */}
           <form onSubmit={handleSearch} className="glass-royal-card p-6 rounded-2xl mb-8 space-y-4">
             <div className="flex gap-3">
-              <div className="flex-1 bg-white border border-slate-300 px-4 py-3 rounded-xl focus-within:border-royal-600">
+              <div className="flex-1 flex items-center gap-2 bg-white border border-slate-300 px-4 py-2.5 rounded-xl focus-within:border-royal-600">
+                <Search className="w-4 h-4 text-slate-400 shrink-0" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search by topic, keywords, authors, or DOI (e.g. Vision Transformers Medical Segmentation)..."
-                  className="w-full bg-transparent border-none outline-none text-sm text-slate-800 placeholder-slate-400 font-medium"
+                  placeholder="Search by topic or ask naturally (e.g. 'give me 5 health care papers' or 'Vision Transformers')..."
+                  className="w-full bg-transparent border-none outline-none text-sm text-slate-800 placeholder-slate-400 font-medium select-text"
                 />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    title="Clear search input"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCopyQuery}
+                  disabled={!query.trim()}
+                  title="Copy search text"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
+                >
+                  {copiedQuery ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="text-emerald-700">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               <button
@@ -249,6 +476,21 @@ export default function GlobalPapersPage() {
                 </select>
               </div>
 
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-slate-600">Results:</span>
+                <select
+                  value={limitOption}
+                  onChange={(e) => setLimitOption(e.target.value as "auto" | "5" | "10" | "15" | "20")}
+                  className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg outline-none font-semibold text-slate-700"
+                >
+                  <option value="auto">Auto (Detect from query)</option>
+                  <option value="5">5 papers</option>
+                  <option value="10">10 papers</option>
+                  <option value="15">15 papers</option>
+                  <option value="20">20 papers</option>
+                </select>
+              </div>
+
               <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
                 <input
                   type="checkbox"
@@ -258,8 +500,32 @@ export default function GlobalPapersPage() {
                 />
                 Open-Access PDF Available Only
               </label>
+
+              {limitOption === "auto" && parsedPreview.detectedCount !== null && (
+                <span className="px-2.5 py-1 rounded-full bg-royal-50 border border-royal-200 text-royal-700 font-semibold">
+                  Detected: {parsedPreview.detectedCount} papers • Topic: &ldquo;{parsedPreview.cleanQuery}&rdquo;
+                </span>
+              )}
             </div>
           </form>
+
+          {lastSearchMeta && (
+            <div className="mb-4 flex items-center justify-between text-xs text-slate-600 px-1">
+              <span>
+                Showing <strong className="text-slate-900">{lastSearchMeta.returnedCount}</strong>{" "}
+                {lastSearchMeta.returnedCount === 1 ? "paper" : "papers"} (requested:{" "}
+                <strong className="text-slate-900">{lastSearchMeta.requestedLimit}</strong>) for{" "}
+                <strong className="text-slate-900">&ldquo;{lastSearchMeta.topic}&rdquo;</strong>
+              </span>
+              <button
+                type="button"
+                onClick={handleClearResults}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800 underline underline-offset-2"
+              >
+                Clear results
+              </button>
+            </div>
+          )}
 
           {results.length > 0 && selectedCount > 0 && (
             <div className="mb-6 p-4 rounded-2xl bg-royal-50 border border-royal-200 flex items-center justify-between gap-4">

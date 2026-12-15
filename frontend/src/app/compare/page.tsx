@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { GitCompare, BookOpen, CheckCircle, HelpCircle } from "lucide-react";
 import { PaperComparisonResult } from "@/types";
 
 export default function PaperComparisonPage() {

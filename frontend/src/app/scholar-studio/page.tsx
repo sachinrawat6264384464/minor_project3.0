@@ -3,30 +3,6 @@
 import { useState, useEffect } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { 
-  Search, 
-  Sparkles, 
-  CheckCircle2, 
-  Square, 
-  CheckSquare, 
-  Trash2, 
-  Upload, 
-  FileText, 
-  ArrowRight, 
-  ExternalLink, 
-  Eye, 
-  EyeOff, 
-  BookOpen, 
-  Layers, 
-  RefreshCw, 
-  ShieldCheck, 
-  Database,
-  MessageSquare,
-  GitCompare,
-  TrendingUp,
-  AlertCircle,
-  Code2
-} from "lucide-react";
 import { apiRequest, apiUpload, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 import Link from "next/link";
@@ -285,8 +261,7 @@ export default function ScholarStudioPage() {
             </div>
 
             {/* Target Project Selector */}
-            <div className="flex items-center gap-2 bg-white px-4 py-2.5 rounded-xl border border-royal-border shadow-sm">
-              <Layers className="w-4 h-4 text-royal-600" />
+            <div className="bg-white px-4 py-2.5 rounded-xl border border-royal-border shadow-sm">
               <div className="text-left">
                 <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Target Project</span>
                 <select
@@ -310,10 +285,7 @@ export default function ScholarStudioPage() {
 
           {apiError && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{apiError}</span>
-              </div>
+              <span>{apiError}</span>
               <Link href="/?auth=login" className="px-3 py-1.5 rounded-lg bg-royal-600 text-white font-bold shrink-0">
                 Sign In
               </Link>
@@ -327,14 +299,13 @@ export default function ScholarStudioPage() {
                 <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-2">
                   What research paper do you want to write or research?
                 </label>
-                <div className="relative">
-                  <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <div>
                   <input
                     type="text"
                     value={researchIntent}
                     onChange={(e) => setResearchIntent(e.target.value)}
                     placeholder="e.g. LLM hallucination mitigation, zero-knowledge proofs in healthcare, vision transformers..."
-                    className="w-full pl-12 pr-4 py-3.5 text-sm rounded-xl border border-royal-border focus:border-royal-500 focus:ring-4 focus:ring-royal-100 outline-none transition text-slate-900 bg-slate-50/50"
+                    className="w-full px-4 py-3.5 text-sm rounded-xl border border-royal-border focus:border-royal-500 focus:ring-4 focus:ring-royal-100 outline-none transition text-slate-900 bg-slate-50/50"
                   />
                 </div>
               </div>
@@ -406,17 +377,9 @@ export default function ScholarStudioPage() {
                 <button
                   type="submit"
                   disabled={loading || !researchIntent.trim()}
-                  className="px-6 py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs flex items-center gap-2 shadow-royal transition disabled:opacity-50"
+                  className="px-6 py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition disabled:opacity-50"
                 >
-                  {loading ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" /> Sourcing Scholar Papers...
-                    </>
-                  ) : (
-                    <>
-                      <Search className="w-4 h-4" /> Fetch from Google Scholar
-                    </>
-                  )}
+                  {loading ? "Sourcing Scholar Papers..." : "Search & Fetch Papers"}
                 </button>
               </div>
             </form>
@@ -462,40 +425,26 @@ export default function ScholarStudioPage() {
                     type="button"
                     onClick={handleBatchProcess}
                     disabled={selectedCount === 0}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 shadow-md transition disabled:opacity-50"
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition disabled:opacity-50"
                   >
-                    <Database className="w-4 h-4" />
-                    Process {selectedCount} Selected Papers for Vector DB & RAG
+                    Embed &amp; Save {selectedCount} Selected Papers to Vector DB
                   </button>
                 </div>
               </div>
 
               {/* Upload Custom PDF Card */}
               <div className="bg-white border border-dashed border-royal-300 rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-royal-100 text-royal-600 flex items-center justify-center">
-                    <Upload className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-800">
-                      Have your own research paper manuscript or local PDF?
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Add custom research documents to this staging batch for section-aware vector indexing.
-                    </p>
-                  </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">
+                    Have your own research paper manuscript or local PDF?
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Add custom research documents to this staging batch for section-aware vector indexing.
+                  </p>
                 </div>
 
-                <label className="cursor-pointer px-4 py-2 rounded-xl bg-royal-100 hover:bg-royal-200 text-royal-800 font-bold text-xs flex items-center gap-2 transition flex-shrink-0">
-                  {uploadingPdf ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Uploading & Parsing...
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="w-3.5 h-3.5" /> Upload Local PDF
-                    </>
-                  )}
+                <label className="cursor-pointer px-4 py-2 rounded-xl bg-royal-100 hover:bg-royal-200 text-royal-800 font-bold text-xs transition flex-shrink-0">
+                  {uploadingPdf ? "Uploading & Parsing..." : "Upload Local PDF"}
                   <input
                     type="file"
                     accept=".pdf"
@@ -521,25 +470,20 @@ export default function ScholarStudioPage() {
                     >
                       <div className="flex items-start gap-4">
                         {/* Checkbox */}
-                        <button
-                          type="button"
-                          onClick={() => toggleSelectPaper(idx)}
-                          className="mt-1 flex-shrink-0 text-royal-600 hover:text-royal-700 transition"
-                        >
-                          {paper.selected ? (
-                            <CheckSquare className="w-6 h-6 text-royal-600" />
-                          ) : (
-                            <Square className="w-6 h-6 text-slate-400" />
-                          )}
-                        </button>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(paper.selected)}
+                          onChange={() => toggleSelectPaper(idx)}
+                          className="mt-1.5 w-4 h-4 rounded border-slate-300 text-royal-600 cursor-pointer flex-shrink-0"
+                        />
 
                         {/* Paper Content */}
                         <div className="flex-1 min-w-0">
                           {/* Badges & Meta */}
                           <div className="flex flex-wrap items-center gap-2 mb-2">
                             {paper.citation_count !== undefined && paper.citation_count > 0 && (
-                              <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold text-[11px] border border-amber-200 flex items-center gap-1">
-                                ⭐ {paper.citation_count} Citations
+                              <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold text-[11px] border border-amber-200">
+                                {paper.citation_count} Citations
                               </span>
                             )}
                             {paper.year && (
@@ -553,30 +497,28 @@ export default function ScholarStudioPage() {
                               </span>
                             )}
                             {paper.pdf_url ? (
-                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[11px] border border-emerald-200 flex items-center gap-1">
-                                📄 Full PDF Downloadable
+                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[11px] border border-emerald-200">
+                                Full PDF Downloadable
                               </span>
                             ) : (
                               <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold text-[11px] border border-blue-200">
-                                📝 Abstract Vector Indexing
+                                Abstract Vector Indexing
                               </span>
                             )}
                             {paper.source && (
-                              <span className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] flex items-center gap-1 border ${
+                              <span className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] border ${
                                 paper.source.includes("Papers With Code")
                                   ? "bg-purple-100 text-purple-800 border-purple-300"
                                   : paper.source.includes("Scopus")
                                   ? "bg-amber-100 text-amber-800 border-amber-300"
                                   : "bg-royal-50 text-royal-700 border-royal-200"
                               }`}>
-                                {paper.source.includes("Papers With Code") && <Code2 className="w-3 h-3" />}
-                                {paper.source.includes("Scopus") && <BookOpen className="w-3 h-3" />}
                                 {paper.source}
                               </span>
                             )}
                             {(paper.has_code || paper.github_repo) && (
-                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-300 flex items-center gap-1 shadow-2xs">
-                                💻 Code Available
+                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-300 shadow-2xs">
+                                Code Available
                               </span>
                             )}
                           </div>
@@ -603,17 +545,9 @@ export default function ScholarStudioPage() {
                                 <button
                                   type="button"
                                   onClick={() => toggleAbstractExpand(idx)}
-                                  className="mt-2 text-royal-600 hover:text-royal-700 font-bold flex items-center gap-1 text-[11px]"
+                                  className="mt-2 text-royal-600 hover:text-royal-700 font-bold text-[11px]"
                                 >
-                                  {isExpanded ? (
-                                    <>
-                                      <EyeOff className="w-3 h-3" /> Show Less
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Eye className="w-3 h-3" /> Read Full Abstract
-                                    </>
-                                  )}
+                                  {isExpanded ? "Show Less" : "Read Full Abstract"}
                                 </button>
                               )}
                             </div>
@@ -626,9 +560,9 @@ export default function ScholarStudioPage() {
                                 href={paper.github_repo}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-xs text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 border border-purple-200 px-3 py-1 rounded-lg flex items-center gap-1.5 font-bold transition shadow-xs"
+                                className="text-xs text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 border border-purple-200 px-3 py-1 rounded-lg font-bold transition shadow-xs"
                               >
-                                <Code2 className="w-3.5 h-3.5 text-purple-600" /> GitHub Repository
+                                GitHub Repository
                               </a>
                             )}
                             {paper.source_url && (
@@ -636,9 +570,9 @@ export default function ScholarStudioPage() {
                                 href={paper.source_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-xs text-slate-600 hover:text-royal-600 flex items-center gap-1 font-semibold"
+                                className="text-xs text-slate-600 hover:text-royal-600 font-semibold"
                               >
-                                <ExternalLink className="w-3.5 h-3.5" /> View Source / DOI
+                                View Source / DOI
                               </a>
                             )}
                             {paper.pdf_url && (
@@ -646,9 +580,9 @@ export default function ScholarStudioPage() {
                                 href={paper.pdf_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-xs text-emerald-700 hover:text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 flex items-center gap-1 font-bold"
+                                className="text-xs text-emerald-700 hover:text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 font-bold"
                               >
-                                📄 Direct PDF Link
+                                Direct PDF Link
                               </a>
                             )}
                           </div>
@@ -659,9 +593,9 @@ export default function ScholarStudioPage() {
                           type="button"
                           onClick={() => removePaper(idx)}
                           title="Discard paper from batch"
-                          className="text-slate-400 hover:text-rose-600 p-2 rounded-lg hover:bg-rose-50 transition"
+                          className="text-xs text-slate-400 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 transition"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          Remove
                         </button>
                       </div>
                     </div>
@@ -674,14 +608,11 @@ export default function ScholarStudioPage() {
           {/* Empty State / Prompt */}
           {papers.length === 0 && !loading && (
             <div className="p-12 text-center bg-white rounded-2xl border border-royal-border shadow-card">
-              <div className="w-16 h-16 rounded-2xl bg-royal-50 text-royal-600 flex items-center justify-center mx-auto mb-4 shadow-sm">
-                <Search className="w-8 h-8" />
-              </div>
               <h2 className="text-lg font-bold text-slate-900 mb-1">
                 Ready to Source Literature for Your Paper
               </h2>
               <p className="text-xs text-slate-500 max-w-md mx-auto mb-6">
-                Type the topic of the paper you wish to write above. SerpAPI will pull Google Scholar results with real citation metrics and direct PDF links into this staging studio.
+                Type a topic above to search academic papers, select the results you want, and embed them into your Vector Database.
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 {[
@@ -697,7 +628,7 @@ export default function ScholarStudioPage() {
                     }}
                     className="text-xs px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-royal-100 hover:text-royal-700 text-slate-700 font-medium transition"
                   >
-                    "{sample}"
+                    &quot;{sample}&quot;
                   </button>
                 ))}
               </div>
@@ -709,16 +640,6 @@ export default function ScholarStudioPage() {
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
               <div className="bg-white rounded-3xl p-8 max-w-lg w-full shadow-2xl border border-royal-border space-y-6">
                 <div className="text-center">
-                  {!processSuccess ? (
-                    <div className="w-16 h-16 rounded-2xl bg-royal-100 text-royal-600 flex items-center justify-center mx-auto mb-4 animate-pulse">
-                      <Database className="w-8 h-8" />
-                    </div>
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-                      <CheckCircle2 className="w-8 h-8" />
-                    </div>
-                  )}
-
                   <h3 className="text-xl font-extrabold text-slate-900">
                     {!processSuccess ? "Vector DB & RAG Ingestion" : "Processing Complete!"}
                   </h3>
@@ -774,8 +695,7 @@ export default function ScholarStudioPage() {
                 ) : (
                   <div className="space-y-4">
                     <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-xs text-emerald-800 space-y-1">
-                      <p className="font-bold flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                      <p className="font-bold">
                         All document chunks are indexed and ready for grounded retrieval!
                       </p>
                       <p className="text-[11px] text-emerald-700">
@@ -787,23 +707,23 @@ export default function ScholarStudioPage() {
                     <div className="space-y-2 pt-2">
                       <button
                         onClick={() => router.push(`/chat/${selectedProjectId}`)}
-                        className="w-full py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-royal transition"
+                        className="w-full py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition"
                       >
-                        <MessageSquare className="w-4 h-4" /> Start Grounded RAG Chat with Citations
+                        Start Grounded RAG Chat with Citations
                       </button>
 
                       <button
                         onClick={() => router.push(`/research-gaps/${selectedProjectId}`)}
-                        className="w-full py-3 rounded-xl bg-royal-100 hover:bg-royal-200 text-royal-800 font-bold text-xs flex items-center justify-center gap-2 transition"
+                        className="w-full py-3 rounded-xl bg-royal-100 hover:bg-royal-200 text-royal-800 font-bold text-xs transition"
                       >
-                        <Sparkles className="w-4 h-4" /> Analyze Novel Research Gaps
+                        Analyze Novel Research Gaps
                       </button>
 
                       <button
                         onClick={() => router.push(`/compare`)}
-                        className="w-full py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition"
+                        className="w-full py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs transition"
                       >
-                        <GitCompare className="w-4 h-4" /> Open Side-by-Side Comparison Matrix
+                        Open Side-by-Side Comparison Matrix
                       </button>
 
                       <button

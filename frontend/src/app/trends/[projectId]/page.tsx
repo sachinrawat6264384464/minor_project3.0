@@ -4,19 +4,6 @@ import { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { 
-  TrendingUp, 
-  GitFork, 
-  Sparkles, 
-  BookOpen, 
-  ZoomIn, 
-  ZoomOut, 
-  RotateCcw, 
-  Filter, 
-  Info,
-  Layers,
-  ArrowRight
-} from "lucide-react";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { apiRequest, ApiError } from "@/lib/api";
 
@@ -168,8 +155,8 @@ export default function TrendsPage() {
               <div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                      <GitFork className="w-4 h-4 text-royal-600" /> Interactive Entity & Gap Graph
+                    <h3 className="text-base font-bold text-slate-900">
+                      Interactive Entity &amp; Gap Graph
                     </h3>
                     <p className="text-xs text-slate-500">Click any node to inspect relationship metadata.</p>
                   </div>
@@ -193,15 +180,15 @@ export default function TrendsPage() {
                 {/* SVG Canvas */}
                 <div className="relative w-full h-[460px] bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
                   {/* Floating Controls */}
-                  <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10 bg-slate-900/80 backdrop-blur p-1 rounded-lg border border-slate-700 text-white">
-                    <button onClick={() => setZoom(z => Math.min(z + 0.15, 2))} className="p-1.5 hover:bg-slate-800 rounded">
-                      <ZoomIn className="w-3.5 h-3.5" />
+                  <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10 bg-slate-900/80 backdrop-blur p-1 rounded-lg border border-slate-700 text-white text-xs font-bold">
+                    <button onClick={() => setZoom(z => Math.min(z + 0.15, 2))} className="px-2 py-1 hover:bg-slate-800 rounded">
+                      +
                     </button>
-                    <button onClick={() => setZoom(z => Math.max(z - 0.15, 0.6))} className="p-1.5 hover:bg-slate-800 rounded">
-                      <ZoomOut className="w-3.5 h-3.5" />
+                    <button onClick={() => setZoom(z => Math.max(z - 0.15, 0.6))} className="px-2 py-1 hover:bg-slate-800 rounded">
+                      -
                     </button>
-                    <button onClick={() => setZoom(1)} className="p-1.5 hover:bg-slate-800 rounded">
-                      <RotateCcw className="w-3.5 h-3.5" />
+                    <button onClick={() => setZoom(1)} className="px-2 py-1 hover:bg-slate-800 rounded">
+                      Reset
                     </button>
                   </div>
 
@@ -310,8 +297,8 @@ export default function TrendsPage() {
             {/* Selected Node Details Drawer (4 Cols) */}
             <div className="lg:col-span-4 glass-royal-card p-6 rounded-2xl border border-slate-200 flex flex-col justify-between">
               <div>
-                <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <Info className="w-4 h-4 text-royal-600" /> Entity Inspector
+                <h3 className="text-base font-bold text-slate-900 mb-4">
+                  Entity Inspector
                 </h3>
 
                 {selectedNode ? (
@@ -344,8 +331,8 @@ export default function TrendsPage() {
                     </div>
 
                     <div className="p-4 rounded-xl bg-royal-50 border border-royal-200 text-xs text-royal-900 space-y-2">
-                      <p className="font-bold flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-royal-600" /> Graph Synthesis Note:
+                      <p className="font-bold">
+                        Graph Synthesis Note:
                       </p>
                       <p className="text-slate-600 leading-relaxed text-[11px]">
                         {selectedNode.type === "Limitation" ? (
@@ -368,9 +355,9 @@ export default function TrendsPage() {
               <div className="pt-4 border-t border-slate-100">
                 <button
                   onClick={fetchGraphData}
-                  className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-2"
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Re-cluster Graph Nodes
+                  Re-cluster Graph Nodes
                 </button>
               </div>
             </div>
@@ -378,8 +365,8 @@ export default function TrendsPage() {
 
           {/* Publication Trends Chart */}
           <div className="glass-royal-card p-6 rounded-2xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-2 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-royal-600" /> Scholarly Publication Velocity Over Time
+            <h3 className="text-base font-bold text-slate-900 mb-2">
+              Scholarly Publication Velocity Over Time
             </h3>
             <p className="text-xs text-slate-500 mb-6">Historical publication trend of papers in this research domain.</p>
 

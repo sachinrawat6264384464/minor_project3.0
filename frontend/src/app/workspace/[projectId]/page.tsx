@@ -5,19 +5,6 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { 
-  Search, 
-  Upload, 
-  Plus, 
-  FileText, 
-  CheckCircle, 
-  Clock, 
-  ExternalLink, 
-  Sparkles, 
-  MessageSquare, 
-  GitCompare, 
-  AlertCircle 
-} from "lucide-react";
 import { apiRequest, apiUpload, ApiError } from "@/lib/api";
 import { Paper, Project } from "@/types";
 
@@ -139,10 +126,7 @@ export default function WorkspacePage() {
         <main className="p-8 max-w-7xl mx-auto w-full">
           {error && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{error}</span>
-              </div>
+              <span>{error}</span>
               <Link href="/?auth=login" className="px-3 py-1.5 rounded-lg bg-royal-600 text-white font-bold shrink-0">
                 Sign In
               </Link>
@@ -169,34 +153,34 @@ export default function WorkspacePage() {
                   navigator.clipboard.writeText(shareUrl);
                   alert(`Advisor review link copied to clipboard!\n\n${shareUrl}`);
                 }}
-                className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-300 transition flex items-center gap-1.5"
+                className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-300 transition"
                 title="Copy shareable link for thesis supervisor or co-author"
               >
-                <span>👥</span> Share with Advisor
+                Share with Advisor
               </button>
               <Link
                 href={`/novelty-checker/${projectId}`}
-                className="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs border border-emerald-200 transition flex items-center gap-1.5"
+                className="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs border border-emerald-200 transition"
               >
-                <span>🛡️</span> Check Novelty
+                Check Novelty
               </Link>
               <button
                 onClick={() => setActiveTab("upload")}
-                className="px-3.5 py-2.5 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 transition flex items-center gap-1.5"
+                className="px-3.5 py-2.5 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 transition"
               >
-                <Upload className="w-3.5 h-3.5" /> Upload PDF Paper
+                Upload PDF Paper
               </button>
               <Link
                 href={`/chat/${projectId}`}
-                className="px-3.5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-semibold text-xs shadow-royal transition flex items-center gap-1.5"
+                className="px-3.5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-semibold text-xs shadow-royal transition"
               >
-                <MessageSquare className="w-3.5 h-3.5" /> Start RAG Chat
+                Start RAG Chat
               </Link>
               <Link
                 href={`/research-gaps/${projectId}`}
-                className="px-3.5 py-2.5 rounded-xl bg-royal-gradient text-white font-semibold text-xs shadow-royal hover:opacity-95 transition flex items-center gap-1.5"
+                className="px-3.5 py-2.5 rounded-xl bg-royal-gradient text-white font-semibold text-xs shadow-royal hover:opacity-95 transition"
               >
-                <Sparkles className="w-3.5 h-3.5" /> Find Research Gaps
+                Find Research Gaps
               </Link>
             </div>
           </div>
@@ -236,8 +220,8 @@ export default function WorkspacePage() {
                 <div key={p.id} className="glass-royal-card p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
-                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px] flex items-center gap-1">
-                        <CheckCircle className="w-3 h-3" /> {p.ingestion_status}
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                        {p.ingestion_status}
                       </span>
                       {p.year && <span className="text-xs text-slate-400">• {p.year}</span>}
                       {p.venue && <span className="text-xs text-slate-400">• {p.venue}</span>}
@@ -255,18 +239,18 @@ export default function WorkspacePage() {
                   <div className="flex items-center gap-2">
                     <Link
                       href={`/papers/${p.id}`}
-                      className="px-3.5 py-2 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 transition flex items-center gap-1.5 whitespace-nowrap"
+                      className="px-3.5 py-2 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 transition whitespace-nowrap"
                     >
-                      <FileText className="w-3.5 h-3.5" /> Inspect Analysis
+                      Inspect Analysis
                     </Link>
                     {p.source_url && (
                       <a
                         href={p.source_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:text-royal-600 hover:border-royal-300 transition"
+                        className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:text-royal-600 hover:border-royal-300 transition"
                       >
-                        <ExternalLink className="w-4 h-4" />
+                        Source
                       </a>
                     )}
                   </div>
@@ -279,8 +263,7 @@ export default function WorkspacePage() {
           {activeTab === "discovery" && (
             <div>
               <form onSubmit={handleSearch} className="flex gap-3 mb-8">
-                <div className="flex-1 flex items-center gap-3 bg-white border border-slate-300 px-4 py-2.5 rounded-xl focus-within:border-royal-600">
-                  <Search className="w-4 h-4 text-slate-400" />
+                <div className="flex-1 bg-white border border-slate-300 px-4 py-2.5 rounded-xl focus-within:border-royal-600">
                   <input
                     type="text"
                     value={searchQuery}
@@ -314,9 +297,9 @@ export default function WorkspacePage() {
 
                     <button
                       onClick={() => handleAddPaper(item)}
-                      className="px-4 py-2 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 flex items-center gap-1.5 whitespace-nowrap"
+                      className="px-4 py-2 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 whitespace-nowrap"
                     >
-                      <Plus className="w-4 h-4" /> Save to Workspace
+                      + Save to Workspace
                     </button>
                   </div>
                 ))}
@@ -327,16 +310,13 @@ export default function WorkspacePage() {
           {/* TAB 3: Upload PDF */}
           {activeTab === "upload" && (
             <div className="glass-royal-card p-12 rounded-3xl text-center max-w-xl mx-auto border-2 border-dashed border-royal-300">
-              <div className="w-16 h-16 rounded-2xl bg-royal-100 text-royal-600 flex items-center justify-center mx-auto mb-4">
-                <Upload className="w-8 h-8" />
-              </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Upload Academic PDF Paper</h3>
               <p className="text-xs text-slate-500 mb-6">
                 PyMuPDF section extraction, page tracking, and BGE embedding indexing will run automatically.
               </p>
 
-              <label className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm shadow-royal cursor-pointer transition">
-                <Upload className="w-4 h-4" /> Choose PDF File
+              <label className="inline-block px-6 py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm shadow-royal cursor-pointer transition">
+                Choose PDF File
                 <input type="file" accept=".pdf" onChange={handleFileUpload} className="hidden" />
               </label>
 

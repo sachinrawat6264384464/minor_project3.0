@@ -3,24 +3,6 @@
 import { useState, useEffect } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { 
-  FileText, 
-  Download, 
-  Sparkles, 
-  BookOpen, 
-  Clock, 
-  ExternalLink, 
-  Code2, 
-  Headphones, 
-  Play, 
-  Pause, 
-  RotateCcw,
-  Volume2,
-  CheckCircle2,
-  Radio,
-  Layers,
-  AlertCircle
-} from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 
@@ -269,8 +251,7 @@ export default function ReportsPage() {
 
             {/* Project Selector & View Mode Switcher */}
             <div className="flex flex-wrap items-center gap-3 self-start md:self-auto">
-              <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-royal-border text-xs">
-                <Layers className="w-3.5 h-3.5 text-royal-600" />
+              <div className="bg-white px-3 py-1.5 rounded-xl border border-royal-border text-xs">
                 <select
                   value={selectedProjectId}
                   onChange={(e) => setSelectedProjectId(e.target.value)}
@@ -291,35 +272,34 @@ export default function ReportsPage() {
               <div className="flex items-center gap-1.5 p-1 bg-slate-200/80 rounded-xl text-xs font-bold">
                 <button
                   onClick={() => setActiveTab("MARKDOWN")}
-                  className={`px-3 py-2 rounded-lg transition flex items-center gap-1.5 ${
+                  className={`px-3 py-2 rounded-lg transition ${
                     activeTab === "MARKDOWN" ? "bg-white text-royal-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  <FileText className="w-3.5 h-3.5" /> Markdown
+                  Markdown
                 </button>
                 <button
                   onClick={() => setActiveTab("LATEX")}
-                  className={`px-3 py-2 rounded-lg transition flex items-center gap-1.5 ${
+                  className={`px-3 py-2 rounded-lg transition ${
                     activeTab === "LATEX" ? "bg-white text-royal-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  <Code2 className="w-3.5 h-3.5 text-blue-600" /> IEEE LaTeX & Overleaf
+                  IEEE LaTeX &amp; Overleaf
                 </button>
                 <button
                   onClick={() => setActiveTab("PODCAST")}
-                  className={`px-3 py-2 rounded-lg transition flex items-center gap-1.5 ${
+                  className={`px-3 py-2 rounded-lg transition ${
                     activeTab === "PODCAST" ? "bg-white text-royal-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  <Headphones className="w-3.5 h-3.5 text-purple-600" /> Audio Podcast
+                  Audio Podcast
                 </button>
               </div>
             </div>
           </div>
 
           {apiError && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
               <span>{apiError}</span>
             </div>
           )}
@@ -348,8 +328,8 @@ export default function ReportsPage() {
                       {r.report_type}
                     </span>
                     <h4 className="text-sm font-bold text-slate-900 mb-2">{r.title}</h4>
-                    <span className="text-xs text-slate-400 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" /> Generated {r.created_at ? new Date(r.created_at).toLocaleDateString() : ""}
+                    <span className="text-xs text-slate-400">
+                      Generated {r.created_at ? new Date(r.created_at).toLocaleDateString() : ""}
                     </span>
                   </div>
                 ))}
@@ -362,9 +342,9 @@ export default function ReportsPage() {
                       <h3 className="text-lg font-bold text-slate-900">{selectedReport.title}</h3>
                       <button
                         onClick={() => handleDownloadMarkdown(selectedReport)}
-                        className="px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition flex items-center gap-2"
+                        className="px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition"
                       >
-                        <Download className="w-4 h-4" /> Download Markdown (.md)
+                        Download Markdown (.md)
                       </button>
                     </div>
 
@@ -387,8 +367,8 @@ export default function ReportsPage() {
               {/* Action Toolbar */}
               <div className="glass-royal-card p-6 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Code2 className="w-4 h-4 text-royal-600" /> IEEEtran Double-Column Manuscript & BibTeX
+                  <h3 className="text-base font-bold text-slate-900">
+                    IEEEtran Double-Column Manuscript &amp; BibTeX
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Ready for thesis submission or conference paper drafting.
@@ -398,21 +378,21 @@ export default function ReportsPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     onClick={handleDownloadTex}
-                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-300 transition flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-300 transition"
                   >
-                    <Download className="w-3.5 h-3.5" /> Download .tex
+                    Download .tex
                   </button>
                   <button
                     onClick={handleDownloadBib}
-                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-300 transition flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-300 transition"
                   >
-                    <Download className="w-3.5 h-3.5" /> Download .bib
+                    Download .bib
                   </button>
                   <button
                     onClick={handleOpenInOverleaf}
-                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition flex items-center gap-1.5"
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" /> Open in Overleaf
+                    Open in Overleaf
                   </button>
                 </div>
               </div>
@@ -449,41 +429,25 @@ export default function ReportsPage() {
             <div className="space-y-6">
               {/* Audio Player Banner */}
               <div className="glass-royal-card p-6 rounded-2xl border border-purple-200 bg-gradient-to-r from-purple-50 via-white to-royal-50 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div className="flex items-center gap-4">
-                  <div className={`w-14 h-14 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-lg ${isPlayingAudio ? "animate-pulse" : ""}`}>
-                    <Radio className="w-7 h-7" />
-                  </div>
-                  <div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 font-bold text-[10px] uppercase tracking-wider">
-                      NotebookLM-Style Audio Synthesis
-                    </span>
-                    <h3 className="text-lg font-black text-slate-900 mt-1">
-                      {podcast?.title || "Academic Deep Dive Podcast"}
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Featuring Dr. Alex (Methodology Host) & Dr. Taylor (Critic & Research Gap Analyst)
-                    </p>
-                  </div>
+                <div>
+                  <h3 className="text-lg font-black text-slate-900">
+                    {podcast?.title || "Academic Deep Dive Podcast"}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Featuring Dr. Alex (Methodology Host) &amp; Dr. Taylor (Critic &amp; Research Gap Analyst)
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-3">
                   <button
                     onClick={playPodcastAudio}
-                    className={`px-6 py-3 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-2 ${
+                    className={`px-6 py-3 rounded-xl font-bold text-xs shadow-md transition ${
                       isPlayingAudio 
                         ? "bg-rose-600 hover:bg-rose-700 text-white" 
                         : "bg-purple-600 hover:bg-purple-700 text-white"
                     }`}
                   >
-                    {isPlayingAudio ? (
-                      <>
-                        <Pause className="w-4 h-4" /> Pause Audio
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-4 h-4" /> Play Audio Discussion
-                      </>
-                    )}
+                    {isPlayingAudio ? "Pause Audio" : "Play Audio Discussion"}
                   </button>
                 </div>
               </div>
@@ -516,8 +480,8 @@ export default function ReportsPage() {
                           <span className="text-[10px] text-slate-500">({item.role})</span>
                         </div>
                         {isCurrent && (
-                          <span className="flex items-center gap-1 text-[10px] font-bold text-purple-700 animate-pulse">
-                            <Volume2 className="w-3.5 h-3.5" /> Speaking Now
+                          <span className="text-[10px] font-bold text-purple-700 animate-pulse">
+                            Speaking Now
                           </span>
                         )}
                       </div>

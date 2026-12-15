@@ -4,18 +4,6 @@ import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { 
-  Sparkles, 
-  CheckCircle, 
-  AlertTriangle, 
-  ShieldCheck, 
-  FileText, 
-  FlaskConical, 
-  HelpCircle, 
-  ArrowRight,
-  TrendingUp,
-  RefreshCw
-} from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { GapAnalysis } from "@/types";
 
@@ -92,17 +80,15 @@ export default function ResearchGapPage() {
             <button
               onClick={handleStartAnalysis}
               disabled={running}
-              className="px-5 py-2.5 rounded-xl bg-royal-gradient hover:opacity-95 text-white font-bold text-xs shadow-royal transition flex items-center gap-2"
+              className="px-5 py-2.5 rounded-xl bg-royal-gradient hover:opacity-95 text-white font-bold text-xs shadow-royal transition"
             >
-              <RefreshCw className={`w-4 h-4 ${running ? "animate-spin" : ""}`} />
               {running ? "Running 9-Stage Analysis..." : "Run Research Gap Analysis"}
             </button>
           </div>
 
           {/* Error or Empty State */}
           {error && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
               <span>{error}</span>
             </div>
           )}
@@ -144,15 +130,15 @@ export default function ResearchGapPage() {
                   {/* Research Question & Experiment Proposal Box */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 p-4 rounded-xl bg-royal-offwhite border border-slate-200">
                     <div>
-                      <span className="text-[11px] font-bold text-royal-700 uppercase tracking-wider flex items-center gap-1.5 mb-1">
-                        <HelpCircle className="w-3.5 h-3.5" /> Proposed Research Question
+                      <span className="text-[11px] font-bold text-royal-700 uppercase tracking-wider block mb-1">
+                        Proposed Research Question
                       </span>
                       <p className="text-xs text-slate-800 font-medium italic">"{gap.potential_question}"</p>
                     </div>
 
                     <div>
-                      <span className="text-[11px] font-bold text-royal-700 uppercase tracking-wider flex items-center gap-1.5 mb-1">
-                        <FlaskConical className="w-3.5 h-3.5" /> Suggested Validation Experiment
+                      <span className="text-[11px] font-bold text-royal-700 uppercase tracking-wider block mb-1">
+                        Suggested Validation Experiment
                       </span>
                       <p className="text-xs text-slate-800 font-medium">{gap.suggested_experiment}</p>
                     </div>
@@ -193,8 +179,8 @@ export default function ResearchGapPage() {
                           </div>
                         ))
                       ) : (
-                        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
-                          <CheckCircle className="w-4 h-4 text-emerald-600" /> No contradicting publications found in recent literature. Candidate gap validated!
+                        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                          No contradicting publications found in recent literature. Candidate gap validated!
                         </div>
                       )}
                     </div>

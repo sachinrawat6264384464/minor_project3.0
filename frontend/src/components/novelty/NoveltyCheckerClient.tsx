@@ -3,16 +3,6 @@
 import { useState, useEffect } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { 
-  ShieldAlert, 
-  Sparkles, 
-  CheckCircle2, 
-  BookOpen, 
-  FileText,
-  ChevronRight,
-  Layers,
-  AlertCircle
-} from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 
@@ -135,8 +125,7 @@ export default function NoveltyCheckerClient({ projectId }: { projectId?: string
             </div>
 
             {!projectId && projects.length > 0 && (
-              <div className="flex items-center gap-2 bg-white px-3.5 py-2 rounded-xl border border-royal-border text-xs">
-                <Layers className="w-4 h-4 text-royal-600" />
+              <div className="bg-white px-3.5 py-2 rounded-xl border border-royal-border text-xs">
                 <select
                   value={selectedProjectId}
                   onChange={(e) => setSelectedProjectId(e.target.value)}
@@ -153,8 +142,7 @@ export default function NoveltyCheckerClient({ projectId }: { projectId?: string
           </div>
 
           {apiError && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
               <span>{apiError}</span>
             </div>
           )}
@@ -163,8 +151,8 @@ export default function NoveltyCheckerClient({ projectId }: { projectId?: string
             {/* Input Form Column */}
             <div className="lg:col-span-5 space-y-6">
               <div className="glass-royal-card p-6 rounded-2xl shadow-sm border border-slate-200">
-                <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-royal-600" /> Proposed Research Manuscript
+                <h2 className="text-base font-bold text-slate-900 mb-4">
+                  Proposed Research Manuscript
                 </h2>
 
                 <div className="space-y-4">
@@ -212,25 +200,14 @@ export default function NoveltyCheckerClient({ projectId }: { projectId?: string
                     disabled={loading}
                     className="w-full py-3 px-4 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm shadow-royal flex items-center justify-center gap-2 transition disabled:opacity-50"
                   >
-                    {loading ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        Analyzing Semantic Overlap & Prior Art...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-4 h-4" /> Analyze Novelty & Prior Art
-                      </>
-                    )}
+                    {loading ? "Analyzing Semantic Overlap & Prior Art..." : "Analyze Novelty & Prior Art"}
                   </button>
                 </div>
               </div>
 
               {/* Guide Callout */}
               <div className="p-5 rounded-2xl bg-royal-50 border border-royal-200 text-xs text-royal-900 space-y-2">
-                <p className="font-bold flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-royal-600" /> How the Novelty Score Works:
-                </p>
+                <p className="font-bold">How the Novelty Score Works:</p>
                 <p className="text-slate-600 leading-relaxed">
                   Your proposal is embedded using <strong>BAAI/bge-small-en-v1.5</strong> and queried against Neon <strong>pgvector</strong> chunks across your literature corpus.
                 </p>
@@ -246,27 +223,21 @@ export default function NoveltyCheckerClient({ projectId }: { projectId?: string
             <div className="lg:col-span-7 space-y-6">
               {!result && !loading && (
                 <div className="glass-royal-card p-12 rounded-2xl text-center border border-dashed border-slate-300 flex flex-col items-center justify-center h-full min-h-[400px]">
-                  <div className="w-16 h-16 rounded-2xl bg-royal-100 flex items-center justify-center text-royal-600 mb-4">
-                    <ShieldAlert className="w-8 h-8" />
-                  </div>
                   <h3 className="text-lg font-bold text-slate-900 mb-2">Ready to Evaluate Your Thesis Idea</h3>
                   <p className="text-xs text-slate-500 max-w-md mb-6 leading-relaxed">
-                    Click "Analyze Novelty & Prior Art" to compute an automated peer-review score, identify closest existing publications, and get recommendations to avoid conference rejection.
+                    Click &quot;Analyze Novelty &amp; Prior Art&quot; to compute an automated peer-review score, identify closest existing publications, and get recommendations to avoid conference rejection.
                   </p>
                   <button
                     onClick={handleRunNoveltyCheck}
-                    className="px-5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-sm flex items-center gap-2"
+                    className="px-5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-sm"
                   >
-                    Run Sample Analysis <ChevronRight className="w-3.5 h-3.5" />
+                    Run Sample Analysis
                   </button>
                 </div>
               )}
 
               {loading && (
                 <div className="glass-royal-card p-12 rounded-2xl text-center flex flex-col items-center justify-center h-full min-h-[400px]">
-                  <div className="w-16 h-16 rounded-2xl bg-royal-100 flex items-center justify-center text-royal-600 mb-4 animate-bounce">
-                    <Sparkles className="w-8 h-8" />
-                  </div>
                   <h3 className="text-base font-bold text-slate-900 mb-2">Evaluating Vector Cosine Distance...</h3>
                   <p className="text-xs text-slate-500">Cross-referencing indexed paper chunks and synthesizing LLM peer-review.</p>
                 </div>
@@ -300,8 +271,8 @@ export default function NoveltyCheckerClient({ projectId }: { projectId?: string
 
                   {/* AI Peer-Review Synthesis */}
                   <div className="glass-royal-card p-6 rounded-2xl border border-slate-200">
-                    <h3 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-royal-600" /> Automated Peer-Review Assessment
+                    <h3 className="text-sm font-bold text-slate-900 mb-3">
+                      Automated Peer-Review Assessment
                     </h3>
                     <p className="text-xs text-slate-700 leading-relaxed bg-royal-offwhite p-4 rounded-xl border border-slate-200 font-mono whitespace-pre-wrap">
                       {result.synthesized_review}
@@ -311,9 +282,7 @@ export default function NoveltyCheckerClient({ projectId }: { projectId?: string
                   {/* Closest Prior-Art Papers */}
                   <div className="glass-royal-card p-6 rounded-2xl border border-slate-200">
                     <h3 className="text-sm font-bold text-slate-900 mb-4 flex items-center justify-between">
-                      <span className="flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-royal-600" /> Closest Matching Prior-Art Publications
-                      </span>
+                      <span>Closest Matching Prior-Art Publications</span>
                       <span className="text-xs font-semibold text-slate-500">
                         {result.closest_prior_art.length} papers identified
                       </span>
@@ -344,8 +313,8 @@ export default function NoveltyCheckerClient({ projectId }: { projectId?: string
 
                   {/* Refinement Suggestions */}
                   <div className="glass-royal-card p-6 rounded-2xl border border-slate-200">
-                    <h3 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Recommended Enhancements for High Novelty
+                    <h3 className="text-sm font-bold text-slate-900 mb-3">
+                      Recommended Enhancements for High Novelty
                     </h3>
                     <ul className="space-y-2">
                       {result.suggested_refinements.map((sug, i) => (

@@ -4,17 +4,6 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { 
-  FolderPlus, 
-  BookOpen, 
-  Sparkles, 
-  FileText, 
-  Clock, 
-  Plus,
-  ArrowRight,
-  AlertCircle,
-  LogIn
-} from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 
@@ -97,28 +86,25 @@ export default function DashboardPage() {
             <button
               onClick={() => setShowCreateModal(true)}
               disabled={isUnauthenticated}
-              className="px-5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-semibold text-sm shadow-royal transition flex items-center gap-2 self-start disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-semibold text-sm shadow-royal transition self-start disabled:opacity-50"
             >
-              <Plus className="w-4 h-4" /> Create New Project
+              + Create New Project
             </button>
           </div>
 
           {/* API Error / Auth Prompt Banner */}
           {error && (
             <div className="mb-8 p-5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                <div>
-                  <h3 className="text-sm font-bold text-rose-900">Unable to Load Workspaces</h3>
-                  <p className="text-xs text-rose-700 mt-0.5">{error}</p>
-                </div>
+              <div>
+                <h3 className="text-sm font-bold text-rose-900">Unable to Load Workspaces</h3>
+                <p className="text-xs text-rose-700 mt-0.5">{error}</p>
               </div>
               {isUnauthenticated && (
                 <Link
                   href="/?auth=login"
-                  className="px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto shrink-0"
+                  className="px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs self-start sm:self-auto shrink-0"
                 >
-                  <LogIn className="w-3.5 h-3.5" /> Sign In Now
+                  Sign In Now
                 </Link>
               )}
             </div>
@@ -160,9 +146,9 @@ export default function DashboardPage() {
                 <p className="text-xs text-slate-500 mb-4">Create your first project workspace to start indexing papers and running Hybrid RAG queries.</p>
                 <button
                   onClick={() => setShowCreateModal(true)}
-                  className="px-4 py-2 rounded-xl bg-royal-600 text-white font-semibold text-xs inline-flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl bg-royal-600 text-white font-semibold text-xs inline-block"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Create Project
+                  + Create Project
                 </button>
               </div>
             ) : (
@@ -173,8 +159,8 @@ export default function DashboardPage() {
                       <span className="px-3 py-1 rounded-full bg-royal-50 text-royal-700 font-semibold text-xs border border-royal-200">
                         {proj.research_topic}
                       </span>
-                      <span className="text-xs text-slate-400 flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" /> {new Date(proj.created_at).toLocaleDateString()}
+                      <span className="text-xs text-slate-400">
+                        {new Date(proj.created_at).toLocaleDateString()}
                       </span>
                     </div>
 
@@ -191,9 +177,9 @@ export default function DashboardPage() {
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/workspace/${proj.id}`}
-                          className="px-3.5 py-1.5 rounded-lg bg-royal-600 hover:bg-royal-700 text-white font-semibold text-xs transition flex items-center gap-1.5"
+                          className="px-3.5 py-1.5 rounded-lg bg-royal-600 hover:bg-royal-700 text-white font-semibold text-xs transition"
                         >
-                          Open Workspace <ArrowRight className="w-3.5 h-3.5" />
+                          Open Workspace
                         </Link>
                       </div>
                     </div>

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
-import { BookOpen, Plus } from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 
@@ -72,14 +71,9 @@ export default function WorkspaceEntryPage() {
           </div>
         ) : (
           <div className="glass-royal-card max-w-lg w-full p-8 rounded-2xl space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-royal-100 text-royal-700 flex items-center justify-center">
-                <BookOpen className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-slate-900">Create Workspace for PDFs & Vector DB</h1>
-                <p className="text-xs text-slate-500">Create a project workspace to upload PDFs, search papers, and store embeddings.</p>
-              </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">Create Workspace for PDFs &amp; Vector DB</h1>
+              <p className="text-xs text-slate-500 mt-1">Create a project workspace to upload PDFs, search papers, and store embeddings.</p>
             </div>
 
             <form onSubmit={handleCreateAndOpen} className="space-y-3">
@@ -102,9 +96,9 @@ export default function WorkspaceEntryPage() {
               <button
                 type="submit"
                 disabled={creating}
-                className="w-full py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm disabled:opacity-50"
               >
-                <Plus className="w-4 h-4" /> {creating ? "Creating Workspace..." : "Create & Open Workspace"}
+                {creating ? "Creating Workspace..." : "Create & Open Workspace"}
               </button>
             </form>
           </div>

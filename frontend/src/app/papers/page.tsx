@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { Search, Plus, ExternalLink, CheckCircle2, Layers, Database, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
@@ -175,8 +174,7 @@ export default function GlobalPapersPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 bg-white px-4 py-2.5 rounded-xl border border-royal-border shadow-sm self-start md:self-auto">
-              <Layers className="w-4 h-4 text-royal-600" />
+            <div className="bg-white px-4 py-2.5 rounded-xl border border-royal-border shadow-sm self-start md:self-auto">
               <div className="text-left">
                 <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Target Vector Workspace</span>
                 <select
@@ -200,16 +198,13 @@ export default function GlobalPapersPage() {
 
           {statusMessage && (
             <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 font-semibold">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{statusMessage}</span>
-              </div>
+              <span className="font-semibold">{statusMessage}</span>
               {selectedProjectId && (
                 <Link
                   href={`/chat/${selectedProjectId}`}
-                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                 >
-                  <MessageSquare className="w-3.5 h-3.5" /> Open RAG Chat
+                  Open RAG Chat
                 </Link>
               )}
             </div>
@@ -218,8 +213,7 @@ export default function GlobalPapersPage() {
           {/* Search Bar & Filters Form */}
           <form onSubmit={handleSearch} className="glass-royal-card p-6 rounded-2xl mb-8 space-y-4">
             <div className="flex gap-3">
-              <div className="flex-1 flex items-center gap-3 bg-white border border-slate-300 px-4 py-3 rounded-xl focus-within:border-royal-600">
-                <Search className="w-4 h-4 text-slate-400" />
+              <div className="flex-1 bg-white border border-slate-300 px-4 py-3 rounded-xl focus-within:border-royal-600">
                 <input
                   type="text"
                   value={query}
@@ -232,7 +226,7 @@ export default function GlobalPapersPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="px-8 py-3 bg-royal-gradient hover:opacity-95 text-white font-bold text-sm rounded-xl shadow-royal flex items-center gap-2"
+                className="px-8 py-3 bg-royal-gradient hover:opacity-95 text-white font-bold text-sm rounded-xl shadow-royal"
               >
                 {loading ? "Searching..." : "Search Papers"}
               </button>
@@ -276,9 +270,8 @@ export default function GlobalPapersPage() {
                 type="button"
                 onClick={handleSaveSelected}
                 disabled={batchSaving}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-50"
               >
-                <Database className="w-3.5 h-3.5" />
                 {batchSaving ? "Embedding & Saving..." : `Embed & Save ${selectedCount} Selected to Vector DB`}
               </button>
             </div>
@@ -331,32 +324,26 @@ export default function GlobalPapersPage() {
                   <button
                     onClick={() => handleSaveSingle(item, idx)}
                     disabled={savingIdx === idx || savedIndices[idx]}
-                    className={`px-4 py-2 rounded-xl font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`px-4 py-2 rounded-xl font-semibold text-xs whitespace-nowrap ${
                       savedIndices[idx]
                         ? "bg-emerald-600 text-white"
                         : "bg-royal-600 hover:bg-royal-700 text-white shadow-royal"
                     } disabled:opacity-70`}
                   >
-                    {savedIndices[idx] ? (
-                      <>
-                        <CheckCircle2 className="w-4 h-4" /> Saved in Vector DB
-                      </>
-                    ) : savingIdx === idx ? (
-                      "Embedding..."
-                    ) : (
-                      <>
-                        <Plus className="w-4 h-4" /> Embed & Save to Vector DB
-                      </>
-                    )}
+                    {savedIndices[idx]
+                      ? "Saved in Vector DB"
+                      : savingIdx === idx
+                      ? "Embedding..."
+                      : "+ Embed & Save to Vector DB"}
                   </button>
                   {item.github_repo && (
                     <a
                       href={item.github_repo}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-4 py-2 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 font-semibold text-xs border border-purple-200 flex items-center justify-center gap-1.5"
+                      className="px-4 py-2 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 font-semibold text-xs border border-purple-200 text-center"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" /> View GitHub Code
+                      View GitHub Code
                     </a>
                   )}
                   {item.source_url && (
@@ -364,9 +351,9 @@ export default function GlobalPapersPage() {
                       href={item.source_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-4 py-2 rounded-xl bg-royal-50 text-royal-700 hover:bg-royal-100 font-semibold text-xs border border-royal-200 flex items-center justify-center gap-1.5"
+                      className="px-4 py-2 rounded-xl bg-royal-50 text-royal-700 hover:bg-royal-100 font-semibold text-xs border border-royal-200 text-center"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" /> View Source
+                      View Source
                     </a>
                   )}
                 </div>

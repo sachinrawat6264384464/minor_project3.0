@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import { Settings, ShieldCheck, Cpu, Database, Save } from "lucide-react";
 
 export default function SettingsPage() {
   const [llmModel, setLlmModel] = useState("gpt-4o-mini");
@@ -37,8 +36,8 @@ export default function SettingsPage() {
           <form onSubmit={handleSave} className="space-y-6">
             {/* LLM Model Selection */}
             <div className="glass-royal-card p-6 rounded-2xl space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-royal-600" /> Synthesis LLM Model
+              <h3 className="text-sm font-bold text-slate-900">
+                Synthesis LLM Model
               </h3>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -76,8 +75,8 @@ export default function SettingsPage() {
 
             {/* Vector & RAG Parameters */}
             <div className="glass-royal-card p-6 rounded-2xl space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Database className="w-4 h-4 text-royal-600" /> Vector Index & Retrieval Parameters
+              <h3 className="text-sm font-bold text-slate-900">
+                Vector Index &amp; Retrieval Parameters
               </h3>
 
               <div className="space-y-4 text-xs">
@@ -123,16 +122,16 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between pt-4">
               {saved ? (
-                <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" /> Configuration settings saved!
+                <span className="text-xs font-bold text-emerald-600">
+                  Configuration settings saved!
                 </span>
               ) : <span />}
 
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-royal-gradient hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-royal flex items-center gap-2"
+                className="px-6 py-2.5 bg-royal-gradient hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-royal"
               >
-                <Save className="w-4 h-4" /> Save Preferences
+                Save Preferences
               </button>
             </div>
           </form>

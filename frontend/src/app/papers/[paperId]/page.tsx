@@ -5,21 +5,6 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
-import {
-  ArrowLeft,
-  Sparkles,
-  RefreshCw,
-  CheckCircle2,
-  AlertTriangle,
-  HelpCircle,
-  XCircle,
-  FileText,
-  Quote,
-  BookOpen,
-  Cpu,
-  AlertCircle,
-  ShieldCheck,
-} from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import {
   Paper,
@@ -141,32 +126,32 @@ export default function PaperAnalysisDetailPage() {
     switch (status) {
       case "COMPLETED":
         return (
-          <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5" /> Completed
+          <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold">
+            Completed
           </span>
         );
       case "PARTIAL":
         return (
-          <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold inline-flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5" /> Partially Extracted
+          <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold">
+            Partially Extracted
           </span>
         );
       case "PROCESSING":
         return (
-          <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold inline-flex items-center gap-1.5">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Processing
+          <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold">
+            Processing
           </span>
         );
       case "FAILED":
         return (
-          <span className="px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5">
-            <XCircle className="w-3.5 h-3.5" /> Failed
+          <span className="px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold">
+            Failed
           </span>
         );
       default:
         return (
-          <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold inline-flex items-center gap-1.5">
-            <HelpCircle className="w-3.5 h-3.5" /> Not Started
+          <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold">
+            Not Started
           </span>
         );
     }
@@ -175,21 +160,21 @@ export default function PaperAnalysisDetailPage() {
   const renderFieldStatusBadge = (field: ExtractedField) => {
     if (field.status === "found") {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold inline-flex items-center gap-1">
-          <CheckCircle2 className="w-3 h-3" /> Found
+        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+          Found
         </span>
       );
     }
     if (field.status === "uncertain") {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-bold inline-flex items-center gap-1">
-          <AlertTriangle className="w-3 h-3" /> Uncertain
+        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-bold">
+          Uncertain
         </span>
       );
     }
     return (
-      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold inline-flex items-center gap-1">
-        <XCircle className="w-3 h-3" /> Not Found
+      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold">
+        Not Found
       </span>
     );
   };
@@ -208,18 +193,15 @@ export default function PaperAnalysisDetailPage() {
           {paper?.project_id && (
             <Link
               href={`/workspace/${paper.project_id}`}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-royal-600 mb-5 transition"
+              className="inline-block text-xs font-semibold text-slate-500 hover:text-royal-600 mb-5 transition"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Project Workspace
+              &larr; Back to Project Workspace
             </Link>
           )}
 
           {apiError && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{apiError}</span>
-              </div>
+              <span>{apiError}</span>
               <button
                 type="button"
                 onClick={loadData}
@@ -231,8 +213,7 @@ export default function PaperAnalysisDetailPage() {
           )}
 
           {loading ? (
-            <div className="glass-royal-card p-12 rounded-2xl text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-              <RefreshCw className="w-4 h-4 animate-spin text-royal-600" />
+            <div className="glass-royal-card p-12 rounded-2xl text-center text-xs text-slate-500">
               Loading paper metadata and structured analysis...
             </div>
           ) : paper ? (
@@ -269,21 +250,13 @@ export default function PaperAnalysisDetailPage() {
                       type="button"
                       disabled={triggering || runStatus === "PROCESSING" || paper.ingestion_status !== "INDEXED"}
                       onClick={() => handleRunExtraction(Boolean(extractionData))}
-                      className="px-5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition flex items-center gap-2 disabled:opacity-50"
+                      className="px-5 py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition disabled:opacity-50"
                     >
-                      {triggering || runStatus === "PROCESSING" ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Extracting...
-                        </>
-                      ) : extractionData ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5" /> Re-Extract 9 Fields
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="w-3.5 h-3.5" /> Run Structured Extraction
-                        </>
-                      )}
+                      {triggering || runStatus === "PROCESSING"
+                        ? "Extracting..."
+                        : extractionData
+                        ? "Re-Extract 9 Fields"
+                        : "Run Structured Extraction"}
                     </button>
                   </div>
                 </div>
@@ -291,13 +264,11 @@ export default function PaperAnalysisDetailPage() {
                 {/* Analysis Telemetry Strip */}
                 {analysis && analysis.status !== "NOT_STARTED" && (
                   <div className="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
-                    <span className="inline-flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-royal-600" />
+                    <span>
                       Evidence-Grounded Schema v{analysis.extraction_version}
                     </span>
                     {analysis.provider_used && (
-                      <span className="inline-flex items-center gap-1">
-                        <Cpu className="w-3.5 h-3.5 text-slate-400" />
+                      <span>
                         {analysis.provider_used} ({analysis.model_used || "default"})
                       </span>
                     )}
@@ -313,7 +284,6 @@ export default function PaperAnalysisDetailPage() {
               {/* Empty / Not Started State */}
               {!extractionData && runStatus !== "PROCESSING" && (
                 <div className="glass-royal-card p-10 rounded-2xl text-center space-y-3">
-                  <FileText className="w-10 h-10 text-royal-500 mx-auto" />
                   <h2 className="text-base font-bold text-slate-900">
                     {runStatus === "FAILED"
                       ? "Structured Extraction Failed"
@@ -380,8 +350,7 @@ export default function PaperAnalysisDetailPage() {
 
                             {field.evidence && field.evidence.length > 0 && (
                               <div className="space-y-2 pt-2 border-t border-slate-100">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1">
-                                  <Quote className="w-3 h-3 text-royal-600" />
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
                                   Verified Source Evidence ({field.evidence.length})
                                 </span>
 
@@ -395,8 +364,8 @@ export default function PaperAnalysisDetailPage() {
                                         &ldquo;{ev.quote}&rdquo;
                                       </p>
                                       <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-600">
-                                        <span className="px-2 py-0.5 rounded bg-royal-100 text-royal-800 font-bold inline-flex items-center gap-1">
-                                          <BookOpen className="w-3 h-3" /> Page {ev.page_number}
+                                        <span className="px-2 py-0.5 rounded bg-royal-100 text-royal-800 font-bold">
+                                          Page {ev.page_number}
                                         </span>
                                         {ev.normalized_section && (
                                           <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold">

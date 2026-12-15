@@ -1,28 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { 
-  Bot, 
-  X, 
-  Send, 
-  Sparkles, 
-  ShieldCheck, 
-  ShieldAlert,
-  Lock,
-  Mail,
-  User as UserIcon,
-  Eye,
-  EyeOff,
-  LogIn,
-  UserPlus,
-  AlertTriangle,
-  Clock,
-  ArrowRight,
-  CheckCircle2,
-  XCircle,
-  RefreshCw,
-  RotateCcw
-} from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
 export function renderChatMessageText(text: string) {
@@ -565,7 +543,7 @@ export default function FloatingRAGBot() {
     if (authStep === "awaiting_reg_name") {
       setPendingName(rawText);
       addBotMessage(
-        `Thanks, **${rawText}**! Now choose a secure **Password** (encrypted with Bcrypt).\n\n📋 **Password Policy Requirements:**\n• Minimum **8 characters**\n• At least one **Uppercase letter (A-Z)**\n• At least one **Lowercase letter (a-z)**\n• At least one **Numeric digit (0-9)**\n• At least one **Special character (!@#$%^&*)**`
+        `Thanks, **${rawText}**! Now choose a secure **Password** (encrypted with Bcrypt).\n\n**Password Policy Requirements:**\n• Minimum **8 characters**\n• At least one **Uppercase letter (A-Z)**\n• At least one **Lowercase letter (a-z)**\n• At least one **Numeric digit (0-9)**\n• At least one **Special character (!@#$%^&*)**`
       );
       setAuthStep("awaiting_reg_pwd");
       return;
@@ -655,35 +633,25 @@ export default function FloatingRAGBot() {
           
           {/* Header */}
           <div className="p-4 bg-white border-b border-slate-200 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-black text-white font-black text-sm flex items-center justify-center shadow-sm">
-                AI
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-extrabold text-xs uppercase text-black tracking-wide">Candidate Auth Concierge</h3>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                </div>
-                <p className="text-[9px] uppercase text-slate-600 font-mono">
-                  Neon Database · Bcrypt Security · RBAC
-                </p>
-              </div>
+            <div>
+              <h3 className="font-extrabold text-xs uppercase text-black tracking-wide">Candidate Auth Concierge</h3>
+              <p className="text-[9px] uppercase text-slate-600 font-mono">
+                Neon Database · Bcrypt Security · RBAC
+              </p>
             </div>
 
             <div className="flex items-center gap-1.5">
               <button
                 onClick={resetChat}
-                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-black transition border border-slate-200"
-                title="Reset Chat"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-semibold transition border border-slate-200"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                Reset
               </button>
               <button
                 onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-black transition border border-slate-200"
-                title="Close Chat"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-semibold transition border border-slate-200"
               >
-                <X className="w-4 h-4" />
+                Close
               </button>
             </div>
           </div>
@@ -691,12 +659,9 @@ export default function FloatingRAGBot() {
           {/* Rate Limit Lockout Active Banner */}
           {lockoutRemaining > 0 && (
             <div className="mx-3 mt-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-black text-xs flex items-center justify-between gap-2 animate-pulse">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <div>
-                  <p className="font-bold text-black">Security Lockout Active</p>
-                  <p className="text-[10px] text-amber-800">3 failed attempts. Rate limited.</p>
-                </div>
+              <div>
+                <p className="font-bold text-black">Security Lockout Active</p>
+                <p className="text-[10px] text-amber-800">3 failed attempts. Rate limited.</p>
               </div>
               <div className="px-2.5 py-1 bg-amber-400 text-black font-mono font-black text-xs rounded-lg">
                 {formatTimer(lockoutRemaining)}
@@ -730,9 +695,9 @@ export default function FloatingRAGBot() {
                           addBotMessage("Let's create your candidate account! Enter your **Email Address**:");
                           setAuthStep("awaiting_reg_email");
                         }}
-                        className="px-4 py-2 rounded-xl bg-black text-white font-extrabold text-xs font-mono hover:bg-slate-800 transition shadow-sm flex items-center gap-2"
+                        className="px-4 py-2 rounded-xl bg-black text-white font-extrabold text-xs font-mono hover:bg-slate-800 transition shadow-sm"
                       >
-                        <UserPlus className="w-3.5 h-3.5" /> Create Candidate Account
+                        Create Candidate Account
                       </button>
                     </div>
                   )}
@@ -742,9 +707,9 @@ export default function FloatingRAGBot() {
                     <div className="mt-3 pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-2">
                       <button
                         onClick={() => handleStartRegisterWithSuggested(m.suggestedIdentifier)}
-                        className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white font-extrabold text-[11px] font-mono hover:bg-emerald-700 transition shadow-sm flex items-center gap-1.5"
+                        className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white font-extrabold text-[11px] font-mono hover:bg-emerald-700 transition shadow-sm"
                       >
-                        <UserPlus className="w-3.5 h-3.5" /> Create Account Now
+                        Create Account Now
                       </button>
 
                       <button
@@ -768,9 +733,9 @@ export default function FloatingRAGBot() {
                           addBotMessage(`Enter password for \`${m.suggestedIdentifier}\`:`);
                           setAuthStep("awaiting_login_pwd");
                         }}
-                        className="px-3.5 py-2 rounded-lg bg-black text-white font-extrabold text-[11px] font-mono hover:bg-slate-800 transition shadow-sm flex items-center gap-1.5"
+                        className="px-3.5 py-2 rounded-lg bg-black text-white font-extrabold text-[11px] font-mono hover:bg-slate-800 transition shadow-sm"
                       >
-                        <LogIn className="w-3.5 h-3.5" /> Enter Password & Log In
+                        Enter Password & Log In
                       </button>
                     </div>
                   )}
@@ -779,9 +744,7 @@ export default function FloatingRAGBot() {
                   {m.pwdValidation && m.pwdValidation.length > 0 && (
                     <div className="mt-3 pt-2.5 border-t border-slate-200 space-y-2">
                       <div className="text-[11px] font-mono font-semibold text-black flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-amber-700">
-                          <ShieldAlert className="w-3.5 h-3.5" /> Password Security Checklist
-                        </span>
+                        <span className="text-amber-700">Password Security Checklist</span>
                         <span className="text-[10px] text-slate-600 font-mono">
                           {m.pwdValidation.filter((r) => r.passed).length}/{m.pwdValidation.length} Satisfied
                         </span>
@@ -791,17 +754,12 @@ export default function FloatingRAGBot() {
                         {m.pwdValidation.map((req) => (
                           <div
                             key={req.id}
-                            className={`p-2.5 rounded-xl border text-[11px] flex items-center gap-2.5 transition-all ${
+                            className={`p-2.5 rounded-xl border text-[11px] flex items-center justify-between gap-2.5 transition-all ${
                               req.passed
                                 ? "bg-emerald-50 border-emerald-200 text-black"
                                 : "bg-rose-50 border-rose-200 text-black font-medium"
                             }`}
                           >
-                            {req.passed ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                            ) : (
-                              <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                            )}
                             <div className="flex-1 leading-tight">
                               <span className="font-semibold text-black">{req.label}</span>
                               <span className="block text-[9.5px] text-slate-600 font-mono mt-0.5">{req.detail}</span>
@@ -838,8 +796,8 @@ export default function FloatingRAGBot() {
             ))}
 
             {loading && (
-              <div className="flex items-center gap-2 text-xs text-black font-mono animate-pulse bg-slate-100 p-2.5 rounded-xl border border-slate-200 max-w-[75%]">
-                <RefreshCw className="w-3.5 h-3.5 text-black animate-spin" /> Checking Neon database...
+              <div className="text-xs text-black font-mono animate-pulse bg-slate-100 p-2.5 rounded-xl border border-slate-200 max-w-[75%]">
+                Checking Neon database...
               </div>
             )}
 
@@ -848,22 +806,21 @@ export default function FloatingRAGBot() {
 
           {/* Conversational Context Helper Bar */}
           <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[10px] font-mono text-slate-700">
-            <span className="flex items-center gap-1.5 truncate max-w-[280px]">
-              {authStep === "awaiting_login_id" && <><UserIcon className="w-3 h-3 text-black" /> Step 1: Enter username or email</>}
-              {authStep === "awaiting_login_pwd" && <><Lock className="w-3 h-3 text-amber-600" /> Enter password for {pendingIdentifier}</>}
-              {authStep === "awaiting_reg_email" && <><Mail className="w-3 h-3 text-emerald-600" /> Step 1: Enter your email</>}
-              {authStep === "awaiting_reg_name" && <><UserPlus className="w-3 h-3 text-emerald-600" /> Step 2: Enter full name</>}
-              {authStep === "awaiting_reg_pwd" && <><Lock className="w-3 h-3 text-emerald-600" /> Step 3: Choose password</>}
-              {authStep === "idle" && <><Sparkles className="w-3 h-3 text-black" /> Type credentials or &apos;login&apos; / &apos;register&apos;</>}
+            <span className="truncate max-w-[280px]">
+              {authStep === "awaiting_login_id" && "Step 1: Enter username or email"}
+              {authStep === "awaiting_login_pwd" && `Enter password for ${pendingIdentifier}`}
+              {authStep === "awaiting_reg_email" && "Step 1: Enter your email"}
+              {authStep === "awaiting_reg_name" && "Step 2: Enter full name"}
+              {authStep === "awaiting_reg_pwd" && "Step 3: Choose password"}
+              {authStep === "idle" && "Type credentials or 'login' / 'register'"}
             </span>
 
             {(authStep === "awaiting_login_pwd" || authStep === "awaiting_reg_pwd") && (
               <button
                 type="button"
                 onClick={() => setMaskPassword(!maskPassword)}
-                className="text-slate-700 hover:text-black flex items-center gap-1 shrink-0 ml-2"
+                className="text-slate-700 hover:text-black shrink-0 ml-2 font-semibold"
               >
-                {maskPassword ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                 {maskPassword ? "Show" : "Mask"}
               </button>
             )}
@@ -873,9 +830,7 @@ export default function FloatingRAGBot() {
           {authStep === "awaiting_reg_pwd" && (
             <div className="px-3.5 py-2.5 bg-white border-t border-slate-200 text-black">
               <div className="flex items-center justify-between text-[10.5px] font-mono mb-2">
-                <span className="flex items-center gap-1.5 text-black font-bold">
-                  <Lock className="w-3.5 h-3.5 text-slate-700" /> Password Strength & Rules:
-                </span>
+                <span className="text-black font-bold">Password Strength & Rules:</span>
                 <span
                   className={`font-black text-[11px] px-2 py-0.5 rounded border ${
                     evaluatePasswordRequirements(inputVal).isValid
@@ -890,7 +845,7 @@ export default function FloatingRAGBot() {
                 {evaluatePasswordRequirements(inputVal).requirements.map((req) => (
                   <span
                     key={req.id}
-                    className={`px-2 py-1 rounded-lg text-[9.5px] font-mono border transition-all flex items-center gap-1.5 ${
+                    className={`px-2 py-1 rounded-lg text-[9.5px] font-mono border transition-all ${
                       req.passed
                         ? "bg-emerald-50 border-emerald-300 text-emerald-800 font-bold"
                         : inputVal.length > 0
@@ -898,11 +853,6 @@ export default function FloatingRAGBot() {
                         : "bg-slate-50 border-slate-200 text-black"
                     }`}
                   >
-                    {req.passed ? (
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                    ) : (
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0" />
-                    )}
                     {req.id === "length" && "8+ Chars"}
                     {req.id === "uppercase" && "A-Z (Caps)"}
                     {req.id === "lowercase" && "a-z (Small)"}
@@ -948,9 +898,9 @@ export default function FloatingRAGBot() {
             <button
               type="submit"
               disabled={loading || !inputVal.trim() || lockoutRemaining > 0}
-              className="px-4 py-2.5 bg-black hover:bg-slate-800 text-white font-extrabold uppercase text-xs rounded-xl transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center"
+              className="px-4 py-2.5 bg-black hover:bg-slate-800 text-white font-extrabold uppercase text-xs rounded-xl transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Send className="w-3.5 h-3.5" />
+              Send
             </button>
           </form>
         </div>

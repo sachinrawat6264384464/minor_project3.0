@@ -3,23 +3,6 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { 
-  Search, 
-  MessageSquare, 
-  Sparkles, 
-  GitCompare, 
-  TrendingUp, 
-  FileText, 
-  BookOpen, 
-  Layers,
-  Settings,
-  LogOut,
-  ChevronDown,
-  ShieldAlert,
-  Database,
-  Cpu,
-  Workflow
-} from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { Project } from "@/types";
 
@@ -82,40 +65,35 @@ export default function Sidebar({ projectId }: SidebarProps) {
   const currentProjId = projectId || activeProject?.id || "";
 
   const mainNavItems = [
-    { label: "Dashboard", href: "/dashboard", icon: Layers },
-    { label: "Scholar Studio (Search & Embed)", href: "/scholar-studio", icon: Database },
-    { label: "Global Paper Discovery", href: "/papers", icon: Search },
-    { label: "Thesis Novelty Checker", href: "/novelty-checker", icon: ShieldAlert },
-    { label: "Working Architecture", href: "/working-architecture", icon: Workflow },
-    { label: "Compare Papers", href: "/compare", icon: GitCompare },
-    { label: "Literature Reports", href: "/reports", icon: FileText },
+    { label: "Dashboard", href: "/dashboard" },
+    { label: "Scholar Studio (Search & Embed)", href: "/scholar-studio" },
+    { label: "Global Paper Discovery", href: "/papers" },
+    { label: "Thesis Novelty Checker", href: "/novelty-checker" },
+    { label: "Working Architecture", href: "/working-architecture" },
+    { label: "Compare Papers", href: "/compare" },
+    { label: "Literature Reports", href: "/reports" },
   ];
 
   const projectNavItems = [
     {
       label: "Workspace & PDF Upload",
       href: currentProjId ? `/workspace/${currentProjId}` : "/workspace",
-      icon: BookOpen,
     },
     {
       label: "RAG Research Chat",
       href: currentProjId ? `/chat/${currentProjId}` : "/chat",
-      icon: MessageSquare,
     },
     {
       label: "Research Gap Finder",
       href: currentProjId ? `/research-gaps/${currentProjId}` : "/dashboard",
-      icon: Sparkles,
     },
     {
       label: "Novelty Checker (0-100%)",
       href: currentProjId ? `/novelty-checker/${currentProjId}` : "/novelty-checker",
-      icon: ShieldAlert,
     },
     {
       label: "Knowledge Graph",
       href: currentProjId ? `/trends/${currentProjId}` : "/dashboard",
-      icon: TrendingUp,
     },
   ];
 
@@ -123,14 +101,9 @@ export default function Sidebar({ projectId }: SidebarProps) {
     <aside className="w-64 shrink-0 sticky top-0 h-screen glass-royal-sidebar p-5 flex flex-col justify-between border-r border-royal-800 shadow-2xl z-30 overflow-hidden">
       <div className="flex flex-col min-h-0 flex-1 overflow-hidden">
         {/* Brand Header */}
-        <Link href="/dashboard" className="flex items-center gap-3 mb-5 px-2 group shrink-0">
-          <div className="w-10 h-10 rounded-xl bg-royal-600 group-hover:bg-royal-500 transition flex items-center justify-center text-white font-bold text-lg shadow-royal">
-            AI
-          </div>
-          <div>
-            <h1 className="font-extrabold text-white text-base leading-tight tracking-tight">ResearchLens.ai</h1>
-            <p className="text-[11px] text-royal-400 font-semibold uppercase tracking-wider">AI Platform</p>
-          </div>
+        <Link href="/dashboard" className="block mb-5 px-2 shrink-0">
+          <h1 className="font-extrabold text-white text-lg leading-tight tracking-tight">ResearchLens.ai</h1>
+          <p className="text-[11px] text-royal-400 font-semibold uppercase tracking-wider">AI Research Platform</p>
         </Link>
 
         {/* Active Project Switcher Dropdown */}
@@ -147,7 +120,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
               <p className="font-bold text-white truncate">{activeProject?.title || "No Active Project"}</p>
               <p className="text-[10px] text-royal-300 truncate">{activeProject?.research_topic || "Select or create project"}</p>
             </div>
-            <ChevronDown className="w-4 h-4 text-royal-400 flex-shrink-0" />
+            <span className="text-[10px] text-royal-300 flex-shrink-0">{showProjectDropdown ? "▲" : "▼"}</span>
           </button>
 
           {showProjectDropdown && (
@@ -187,20 +160,18 @@ export default function Sidebar({ projectId }: SidebarProps) {
           <div className="space-y-1">
             <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Platform</p>
             {mainNavItems.map((item) => {
-              const Icon = item.icon;
               const isActive = pathname === item.href;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  className={`block px-3.5 py-2 rounded-xl text-xs font-semibold transition-all truncate ${
                     isActive
                       ? "bg-royal-600 text-white shadow-royal"
                       : "text-slate-300 hover:bg-royal-800 hover:text-white"
                   }`}
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-royal-400"}`} />
-                  <span className="truncate">{item.label}</span>
+                  {item.label}
                 </Link>
               );
             })}
@@ -210,7 +181,6 @@ export default function Sidebar({ projectId }: SidebarProps) {
           <div className="space-y-1">
             <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Workspace & RAG</p>
             {projectNavItems.map((item) => {
-              const Icon = item.icon;
               const isActive =
                 pathname === item.href ||
                 (item.href !== "/dashboard" && pathname.startsWith(item.href));
@@ -218,14 +188,13 @@ export default function Sidebar({ projectId }: SidebarProps) {
                 <Link
                   key={item.label}
                   href={item.href}
-                  className={`flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  className={`block px-3.5 py-2 rounded-xl text-xs font-semibold transition-all truncate ${
                     isActive
                       ? "bg-royal-600 text-white shadow-royal"
                       : "text-slate-300 hover:bg-royal-800 hover:text-white"
                   }`}
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-royal-400"}`} />
-                  <span className="truncate">{item.label}</span>
+                  {item.label}
                 </Link>
               );
             })}
@@ -237,32 +206,25 @@ export default function Sidebar({ projectId }: SidebarProps) {
       <div className="pt-4 border-t border-royal-800/80 space-y-2 shrink-0">
         <Link
           href="/settings"
-          className={`flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+          className={`block px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
             pathname === "/settings" ? "bg-royal-600 text-white" : "text-slate-300 hover:bg-royal-800"
           }`}
         >
-          <Settings className="w-4 h-4 text-royal-400" />
           Settings & RAG Config
         </Link>
 
-        <div className="p-3 rounded-xl bg-royal-800/50 border border-royal-700/40 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-full bg-royal-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-              {userName.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="text-[11px] min-w-0">
-              <p className="font-bold text-white leading-tight truncate">{userName}</p>
-              <p className="text-[9px] text-royal-300 truncate">{userRole}</p>
-            </div>
+        <div className="p-3 rounded-xl bg-royal-800/50 border border-royal-700/40 flex items-center justify-between gap-2">
+          <div className="text-[11px] min-w-0">
+            <p className="font-bold text-white leading-tight truncate">{userName}</p>
+            <p className="text-[9px] text-royal-300 truncate">{userRole}</p>
           </div>
 
           <button
             type="button"
             onClick={handleLogout}
-            title="Sign Out"
-            className="text-slate-400 hover:text-white transition"
+            className="text-[10px] font-semibold text-slate-300 hover:text-white px-2 py-1 rounded bg-royal-900/70 border border-royal-700/50 shrink-0 transition"
           >
-            <LogOut className="w-4 h-4" />
+            Sign Out
           </button>
         </div>
       </div>

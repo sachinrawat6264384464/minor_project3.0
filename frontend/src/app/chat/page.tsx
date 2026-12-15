@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
-import { MessageSquare, Plus, Database, ArrowRight } from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { Project } from "@/types";
 
@@ -72,14 +71,9 @@ export default function ChatEntryPage() {
           </div>
         ) : (
           <div className="glass-royal-card max-w-lg w-full p-8 rounded-2xl space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-royal-100 text-royal-700 flex items-center justify-center">
-                <MessageSquare className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-slate-900">Start RAG Research Chat</h1>
-                <p className="text-xs text-slate-500">Create a project workspace first, then upload PDFs or search & embed papers to chat.</p>
-              </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">Start RAG Research Chat</h1>
+              <p className="text-xs text-slate-500 mt-1">Create a project workspace first, then upload PDFs or search &amp; embed papers to chat.</p>
             </div>
 
             <form onSubmit={handleCreateAndOpenChat} className="space-y-3">
@@ -102,16 +96,16 @@ export default function ChatEntryPage() {
               <button
                 type="submit"
                 disabled={creating}
-                className="w-full py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm disabled:opacity-50"
               >
-                <Plus className="w-4 h-4" /> {creating ? "Creating Workspace..." : "Create Workspace & Open RAG Chat"}
+                {creating ? "Creating Workspace..." : "Create Workspace & Open RAG Chat"}
               </button>
             </form>
 
             <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
               <span>Want to search online papers first?</span>
-              <Link href="/scholar-studio" className="font-bold text-royal-600 hover:underline flex items-center gap-1">
-                <Database className="w-3.5 h-3.5" /> Scholar Studio <ArrowRight className="w-3.5 h-3.5" />
+              <Link href="/scholar-studio" className="font-bold text-royal-600 hover:underline">
+                Open Scholar Studio
               </Link>
             </div>
           </div>

@@ -354,7 +354,7 @@ def test_fr05_citation_anchoring_and_insufficient_evidence_flag():
             )
         )
     assert unproven["insufficient_evidence"] is True
-    assert "insufficient evidence" in unproven["answer"].lower()
+    assert "could not find direct evidence" in unproven["answer"].lower()
 
 
 # ---------------------------------------------------------------------------
@@ -471,3 +471,91 @@ def test_fr06_real_gap_discovery_and_novelty_rating(api_client, db_session):
     assert 5 <= nov_data["novelty_score"] <= 95
     assert nov_data["closest_prior_art"][0]["paper_title"] == "Clinical Transformer Diagnostics"
     assert all(m["paper_title"] != "Attention-Driven Multimodal Architectures" for m in nov_data["closest_prior_art"])
+
+
+def test_delete_paper_multilingual_chat_and_ssl_retry(api_client, db_session):
+    from sqlalchemy.exc import OperationalError
+    from app.models.paper import PaperSection
+    from app.rag.embeddings import embedding_service
+
+    owner, owner_headers = _create_user_and_token(db_session, email="del_owner@example.com")
+    other, other_headers = _create_user_and_token(db_session, email="del_other@example.com")
+
+    proj = Project(title="Health Workspace", research_topic="Healthcare", user_id=owner.id)
+    db_session.add(proj)
+    db_session.commit()
+    db_session.refresh(proj)
+
+    paper = Paper(
+        project_id=proj.id,
+        title="ClinicalBERT Healthcare Diagnostics",
+        year=2025,
+        abstract="ClinicalBERT achieves 88.4% accuracy on PubMedQA.",
+        ingestion_status="INDEXED",
+    )
+    db_session.add(paper)
+    db_session.commit()
+    db_session.refresh(paper)
+
+    chunk_txt = "ClinicalBERT achieves 88.4% accuracy on PubMedQA clinical notes."
+    db_session.add(PaperSection(paper_id=paper.id, section_name="Abstract", content=chunk_txt))
+    db_session.add(
+        DocumentChunk(
+            paper_id=paper.id,
+            project_id=proj.id,
+            chunk_index=0,
+            content=chunk_txt,
+            section_name="Abstract",
+            page_number=1,
+            embedding=embedding_service.embed_documents([chunk_txt])[0],
+        )
+    )
+    db_session.commit()
+
+    # 1. Multilingual Hinglish language-switch prompt should reply in Hinglish + list saved papers
+    with patch.object(llm_service, "openai_api_key", None), \
+         patch.object(llm_service, "gemini_api_key", None), \
+         patch.object(llm_service, "groq_api_key", None):
+        lang_resp = api_client.post(
+            "/api/v1/chat",
+            json={"project_id": proj.id, "message": "hindime baat kr ujse", "strategy": "hybrid"},
+            headers=owner_headers,
+        )
+        assert lang_resp.status_code == 200
+        lang_body = lang_resp.json()["content"]
+        assert "hinglish" in lang_body.lower()
+        assert "ClinicalBERT Healthcare Diagnostics" in lang_body
+
+        # 2. Out-of-scope question should return short insufficient reply + reference saved papers
+        oos_resp = api_client.post(
+            "/api/v1/chat",
+            json={"project_id": proj.id, "message": "quantum superconducting spacecraft propulsion", "strategy": "hybrid"},
+            headers=owner_headers,
+        )
+        assert oos_resp.status_code == 200
+        oos_body = oos_resp.json()["content"]
+        assert "ClinicalBERT Healthcare Diagnostics" in oos_body
+        assert oos_resp.json()["citations"] == []
+
+    # 3. SSL retry helper recovers cleanly from transient OperationalError
+    attempts = {"count": 0}
+
+    def flaky_db_op(session):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise OperationalError("UPDATE ...", {}, Exception("SSL connection has been closed unexpectedly"))
+        return "recovered"
+
+    assert gap_engine._exec_with_ssl_retry(db_session, flaky_db_op) == "recovered"
+    assert attempts["count"] == 2
+
+    # 4. Cross-tenant delete is blocked (404), owner delete removes Paper + Chunks + Sections permanently
+    forbidden_del = api_client.delete(f"/api/v1/papers/{paper.id}", headers=other_headers)
+    assert forbidden_del.status_code == 404
+
+    ok_del = api_client.delete(f"/api/v1/papers/{paper.id}", headers=owner_headers)
+    assert ok_del.status_code == 200
+    assert ok_del.json()["deleted_chunks"] == 1
+    assert db_session.query(Paper).filter(Paper.id == paper.id).first() is None
+    assert db_session.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).count() == 0
+    assert db_session.query(PaperSection).filter(PaperSection.paper_id == paper.id).count() == 0

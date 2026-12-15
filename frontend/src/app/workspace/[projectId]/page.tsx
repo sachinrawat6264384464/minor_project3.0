@@ -6,7 +6,7 @@ import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, apiUpload, ApiError } from "@/lib/api";
-import { setActiveWorkspaceId } from "@/lib/workspaceSession";
+import { setActiveWorkspaceId, getDiscoveryStorageKey } from "@/lib/workspaceSession";
 import { Paper, Project } from "@/types";
 
 export default function WorkspacePage() {
@@ -20,6 +20,7 @@ export default function WorkspacePage() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"collection" | "discovery" | "upload">("collection");
 
   useEffect(() => {
@@ -117,6 +118,27 @@ export default function WorkspacePage() {
       alert("PDF upload failed: " + (err?.message || err));
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleDeletePaper = async (paper: Paper) => {
+    if (!confirm(`Permanently delete "${paper.title}" and all its indexed vector chunks from this workspace?`)) {
+      return;
+    }
+    try {
+      setDeletingId(paper.id);
+      await apiRequest(`/papers/${paper.id}`, { method: "DELETE" });
+      setPapers((prev) => prev.filter((item) => item.id !== paper.id));
+      try {
+        sessionStorage.removeItem(getDiscoveryStorageKey(projectId));
+      } catch {
+        // ignore storage errors
+      }
+      setActiveWorkspaceId(projectId, true);
+    } catch (err: any) {
+      alert("Failed to delete paper: " + (err?.message || err));
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -228,7 +250,7 @@ export default function WorkspacePage() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/papers/${p.id}`}
                       className="px-3.5 py-2 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200 transition whitespace-nowrap"
@@ -245,6 +267,14 @@ export default function WorkspacePage() {
                         Source
                       </a>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePaper(p)}
+                      disabled={deletingId === p.id}
+                      className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs transition disabled:opacity-50"
+                    >
+                      {deletingId === p.id ? "Deleting..." : "Delete"}
+                    </button>
                   </div>
                 </div>
               ))}

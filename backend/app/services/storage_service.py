@@ -51,4 +51,22 @@ class ObjectStorageService:
             f.write(file_bytes)
         return local_path
 
+    def delete_file(self, file_path: Optional[str]) -> None:
+        """Delete a stored PDF from Neon Object Storage or local upload directory."""
+        if not file_path:
+            return
+        client = self._get_client()
+        if client and settings.NEON_OBJECT_STORAGE_BUCKET and file_path.startswith("http"):
+            try:
+                key = file_path.rstrip("/").split("/")[-1]
+                client.delete_object(Bucket=settings.NEON_OBJECT_STORAGE_BUCKET, Key=key)
+                return
+            except Exception as e:
+                print(f"Error deleting from Neon Object Storage: {e}")
+        try:
+            if os.path.isfile(file_path):
+                os.remove(file_path)
+        except Exception as e:
+            print(f"Error deleting local file {file_path}: {e}")
+
 storage_service = ObjectStorageService()

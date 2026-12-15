@@ -7,7 +7,7 @@ import uuid
 from app.db.session import get_db
 from app.models.user import User
 from app.models.project import Project
-from app.models.paper import Paper
+from app.models.paper import Paper, PaperSection, PaperAnalysis
 from app.models.chunk import DocumentChunk
 from app.schemas.paper import PaperSearchQuery, PaperCreate, PaperResponse, BatchIngestRequest
 from app.schemas.extraction import (
@@ -50,7 +50,7 @@ async def batch_process_papers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    from app.models.paper import PaperSection
+    from app.models.paper import Paper, PaperSection, PaperAnalysis
     from app.rag.embeddings import embedding_service
 
     project = verify_project_ownership(db, batch_in.project_id, current_user)
@@ -421,3 +421,35 @@ def get_paper_bibtex(
         media_type="text/plain",
         headers={"Content-Disposition": f"attachment; filename={paper_id}.bib"}
     )
+
+
+@router.delete("/{paper_id}")
+def delete_paper_permanently(
+    paper_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Permanently delete a paper and all associated vector chunks, sections, analyses, and stored file."""
+    paper = db.query(Paper).filter(Paper.id == paper_id).first()
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    verify_project_ownership(db, paper.project_id, current_user)
+
+    deleted_chunks = db.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).delete(synchronize_session=False)
+    deleted_sections = db.query(PaperSection).filter(PaperSection.paper_id == paper.id).delete(synchronize_session=False)
+    deleted_analyses = db.query(PaperAnalysis).filter(PaperAnalysis.paper_id == paper.id).delete(synchronize_session=False)
+
+    file_path = paper.local_file_path
+    db.delete(paper)
+    db.commit()
+
+    from app.services.storage_service import storage_service
+    storage_service.delete_file(file_path)
+
+    return {
+        "status": "deleted",
+        "paper_id": paper_id,
+        "deleted_chunks": deleted_chunks,
+        "deleted_sections": deleted_sections,
+        "deleted_analyses": deleted_analyses,
+    }

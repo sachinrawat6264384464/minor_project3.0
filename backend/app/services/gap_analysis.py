@@ -1,11 +1,14 @@
 import re
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Callable, TypeVar
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import OperationalError
 from app.models.paper import Paper, PaperSection, PaperAnalysis
 from app.models.chunk import DocumentChunk
 from app.models.gap import ResearchGapAnalysis, CandidateGap, GapEvidence
 from app.services.llm_service import llm_service
 from app.services.paper_discovery import discovery_service
+
+T = TypeVar("T")
 
 
 class ResearchGapEngine:
@@ -22,84 +25,113 @@ class ResearchGapEngine:
     9. Persistence & summary generation
     """
 
-    async def run_analysis(self, db: Session, analysis_id: str) -> None:
-        analysis = db.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.id == analysis_id).first()
-        if not analysis:
-            return
-
+    @staticmethod
+    def _exec_with_ssl_retry(db: Session, fn: Callable[[Session], T]) -> T:
+        """
+        Execute a DB operation with automatic rollback + pool dispose retry if
+        Neon serverless SSL connection closed while awaiting external HTTP/LLM calls.
+        """
         try:
-            analysis.status = "RUNNING"
-            analysis.progress = 0.1
-            db.commit()
+            return fn(db)
+        except OperationalError:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            try:
+                if db.bind is not None and db.bind.dialect.name != "sqlite":
+                    db.bind.dispose()
+            except Exception:
+                pass
+            return fn(db)
 
-            # Stage 2: Fetch real papers in project
-            papers = db.query(Paper).filter(Paper.project_id == analysis.project_id).all()
-            if not papers:
-                analysis.status = "COMPLETED"
-                analysis.progress = 1.0
-                analysis.summary = (
-                    f"No papers are indexed in this workspace yet for topic '{analysis.topic}'. "
+    async def run_analysis(self, db: Session, analysis_id: str) -> None:
+        def _load_and_mark_running(session: Session):
+            a = session.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.id == analysis_id).first()
+            if not a:
+                return None, []
+            a.status = "RUNNING"
+            a.progress = 0.1
+            session.commit()
+            papers_list = session.query(Paper).filter(Paper.project_id == a.project_id).all()
+            if not papers_list:
+                a.status = "COMPLETED"
+                a.progress = 1.0
+                a.summary = (
+                    f"No papers are indexed in this workspace yet for topic '{a.topic}'. "
                     "Add or upload papers first to run evidence-grounded gap discovery."
                 )
-                db.commit()
+                session.commit()
+                return (a.project_id, a.topic, True), []
+            a.progress = 0.3
+            session.commit()
+            corpus_data = self._build_cross_paper_corpus(session, a.project_id, papers_list)
+            a.progress = 0.5
+            session.commit()
+            return (a.project_id, a.topic, False, len(papers_list)), corpus_data
+
+        try:
+            meta, corpus = self._exec_with_ssl_retry(db, _load_and_mark_running)
+            if meta is None or meta[2]:
                 return
+            _, topic, _, paper_count = meta
 
-            analysis.progress = 0.3
-            db.commit()
-
-            # Stage 3 & 4: Gather real PaperAnalysis JSONB, PaperSections, and DocumentChunks
-            corpus = self._build_cross_paper_corpus(db, analysis.project_id, papers)
-            analysis.progress = 0.5
-            db.commit()
-
-            # Stage 5: Generate evidence-grounded candidate gaps
-            gaps_data = await self._generate_candidate_gaps(analysis.topic, corpus)
-            analysis.progress = 0.75
-            db.commit()
-
-            # Stage 6 & 7: Counter-evidence verification against OpenAlex & local chunks
-            gaps_data = await self._verify_counter_evidence(analysis.topic, gaps_data, corpus)
-
-            # Stage 8 & 9: Store prioritized CandidateGaps & GapEvidence in DB
+            # Stage 5 & 6: Network / LLM async work without holding open Postgres SSL transactions
+            gaps_data = await self._generate_candidate_gaps(topic, corpus)
+            gaps_data = await self._verify_counter_evidence(topic, gaps_data, corpus)
             gaps_data.sort(key=lambda g: float(g.get("confidence_score", 0.0)), reverse=True)
-            for gap_info in gaps_data:
-                gap_obj = CandidateGap(
-                    analysis_id=analysis.id,
-                    title=gap_info["title"],
-                    category=gap_info["category"],
-                    description=gap_info["description"],
-                    confidence_score=float(gap_info["confidence_score"]),
-                    evidence_strength=gap_info["evidence_strength"],
-                    potential_question=gap_info["potential_question"],
-                    suggested_experiment=gap_info["suggested_experiment"],
-                )
-                db.add(gap_obj)
-                db.flush()
 
-                for ev in gap_info.get("evidence_items", []):
-                    ev_obj = GapEvidence(
-                        candidate_gap_id=gap_obj.id,
-                        paper_title=ev["paper_title"],
-                        page_number=str(ev.get("page_number", "1")),
-                        excerpt=ev["excerpt"],
-                        evidence_type=ev.get("evidence_type", "SUPPORTING"),
-                        is_explicit=ev.get("is_explicit", "EXPLICIT"),
+            # Stage 8 & 9: Persist results in a clean transaction with SSL retry
+            def _save_results(session: Session):
+                a = session.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.id == analysis_id).first()
+                if not a:
+                    return
+                for gap_info in gaps_data:
+                    gap_obj = CandidateGap(
+                        analysis_id=a.id,
+                        title=gap_info["title"],
+                        category=gap_info["category"],
+                        description=gap_info["description"],
+                        confidence_score=float(gap_info["confidence_score"]),
+                        evidence_strength=gap_info["evidence_strength"],
+                        potential_question=gap_info["potential_question"],
+                        suggested_experiment=gap_info["suggested_experiment"],
                     )
-                    db.add(ev_obj)
+                    session.add(gap_obj)
+                    session.flush()
 
-            analysis.status = "COMPLETED"
-            analysis.progress = 1.0
-            analysis.summary = (
-                f"9-stage gap analysis completed across {len(papers)} workspace paper(s) on '{analysis.topic}'. "
-                f"Identified {len(gaps_data)} evidence-backed research gap(s) verified against project chunks and global literature."
-            )
-            db.commit()
+                    for ev in gap_info.get("evidence_items", []):
+                        ev_obj = GapEvidence(
+                            candidate_gap_id=gap_obj.id,
+                            paper_title=ev["paper_title"],
+                            page_number=str(ev.get("page_number", "1")),
+                            excerpt=ev["excerpt"],
+                            evidence_type=ev.get("evidence_type", "SUPPORTING"),
+                            is_explicit=ev.get("is_explicit", "EXPLICIT"),
+                        )
+                        session.add(ev_obj)
+
+                a.status = "COMPLETED"
+                a.progress = 1.0
+                a.summary = (
+                    f"9-stage gap analysis completed across {paper_count} workspace paper(s) on '{a.topic}'. "
+                    f"Identified {len(gaps_data)} evidence-backed research gap(s) verified against project chunks and global literature."
+                )
+                session.commit()
+
+            self._exec_with_ssl_retry(db, _save_results)
 
         except Exception as e:
-            db.rollback()
-            analysis.status = "FAILED"
-            analysis.summary = f"Analysis failed: {str(e)}"
-            db.commit()
+            def _mark_failed(session: Session):
+                a = session.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.id == analysis_id).first()
+                if a:
+                    a.status = "FAILED"
+                    a.summary = f"Analysis failed: {str(e)}"
+                    session.commit()
+            try:
+                self._exec_with_ssl_retry(db, _mark_failed)
+            except Exception:
+                pass
 
     async def run_analysis_background(self, analysis_id: str) -> None:
         from app.db.session import SessionLocal

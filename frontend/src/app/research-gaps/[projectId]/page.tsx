@@ -23,9 +23,17 @@ export default function ResearchGapPage() {
     }
   }, [projectId]);
 
-  const fetchGapAnalysis = async () => {
+  useEffect(() => {
+    if (!projectId || analysis?.status !== "RUNNING") return;
+    const timer = setInterval(() => {
+      fetchGapAnalysis(true);
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [projectId, analysis?.status]);
+
+  const fetchGapAnalysis = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
       const data = await apiRequest<GapAnalysis[]>(`/research-gaps/project/${projectId}`);
       if (data && data.length > 0) {
@@ -34,14 +42,14 @@ export default function ResearchGapPage() {
         setAnalysis(null);
       }
     } catch (err: any) {
-      setAnalysis(null);
+      if (!silent) setAnalysis(null);
       if (err instanceof ApiError && err.status === 401) {
         setError("Authentication required. Please sign in to view or run research gap analyses.");
       } else {
         setError(err?.message || "Failed to load research gap analyses.");
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -79,12 +87,27 @@ export default function ResearchGapPage() {
 
             <button
               onClick={handleStartAnalysis}
-              disabled={running}
-              className="w-full sm:w-auto px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-royal-gradient hover:opacity-95 text-white font-bold text-xs shadow-royal transition shrink-0"
+              disabled={running || analysis?.status === "RUNNING"}
+              className="w-full sm:w-auto px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-royal-gradient hover:opacity-95 text-white font-bold text-xs shadow-royal transition shrink-0 disabled:opacity-60"
             >
-              {running ? "Running 9-Stage Analysis..." : "Run Research Gap Analysis"}
+              {running || analysis?.status === "RUNNING" ? "Running 9-Stage Analysis..." : "Run Research Gap Analysis"}
             </button>
           </div>
+
+          {/* Scope Explanation Banner */}
+          <div className="mb-6 p-4 rounded-xl bg-blue-50/80 border border-blue-200 text-xs text-slate-700 leading-relaxed">
+            <strong className="text-royal-800">How 9-Stage Gap Analysis Works (Scope):</strong>{" "}
+            Research Gap Finder analyzes <strong>all papers saved in this entire workspace together</strong>{" "}
+            (cross-paper synthesis across your workspace&apos;s structured extractions, indexed PDF chunks, and global OpenAlex counter-evidence — not just a single individual paper).
+            To analyze a specific paper subset, keep only those papers in the workspace.
+          </div>
+
+          {analysis?.status === "FAILED" && (
+            <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              <strong>Previous run could not complete:</strong> {analysis.summary || "Transient database connection drop."} Click{" "}
+              <strong>Run Research Gap Analysis</strong> to retry.
+            </div>
+          )}
 
           {/* Error or Empty State */}
           {error && (
@@ -167,15 +190,33 @@ export default function ResearchGapPage() {
 
                     <div className="space-y-2">
                       {currentTab === "supporting" ? (
-                        supportingEv.map((ev, idx) => (
-                          <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                        supportingEv.length > 0 ? (
+                          supportingEv.map((ev, idx) => (
+                            <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="font-bold text-slate-900">{ev.paper_title} (Page {ev.page_number})</span>
+                                <span className="px-2 py-0.5 rounded bg-royal-100 text-royal-700 text-[10px] font-bold">
+                                  {ev.is_explicit} STATED
+                                </span>
+                              </div>
+                              <p className="text-slate-600 italic">&ldquo;{ev.excerpt}&rdquo;</p>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                            No supporting excerpts recorded for this candidate gap.
+                          </div>
+                        )
+                      ) : counterEv.length > 0 ? (
+                        counterEv.map((ev, idx) => (
+                          <div key={idx} className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs">
                             <div className="flex items-center justify-between mb-1">
                               <span className="font-bold text-slate-900">{ev.paper_title} (Page {ev.page_number})</span>
-                              <span className="px-2 py-0.5 rounded bg-royal-100 text-royal-700 text-[10px] font-bold">
-                                {ev.is_explicit} STATED
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                COUNTER-EVIDENCE
                               </span>
                             </div>
-                            <p className="text-slate-600 italic">"{ev.excerpt}"</p>
+                            <p className="text-slate-700 italic">&ldquo;{ev.excerpt}&rdquo;</p>
                           </div>
                         ))
                       ) : (

@@ -8,6 +8,7 @@ from app.rag.embeddings import embedding_service
 from app.rag.bm25_retriever import bm25_retriever
 from app.rag.hybrid_retriever import hybrid_retriever
 from app.rag.citation_builder import citation_builder
+from app.rag.reranker import reranker
 from app.core.config import settings
 
 class RAGOrchestrator:
@@ -18,36 +19,50 @@ class RAGOrchestrator:
         query: str,
         paper_ids: Optional[List[str]] = None,
         strategy: str = "hybrid",
-        top_k: int = 5
+        top_k: int = 5,
+        use_reranker: bool = True
     ) -> List[Dict[str, Any]]:
         """
-        Orchestrates retrieval across Dense, Sparse, or Hybrid RAG pipelines.
+        Orchestrates retrieval across Dense, Sparse, or Hybrid RAG pipelines,
+        followed by Cross-Encoder Relevance Re-Ranking (FR-04).
         Supports PostgreSQL pgvector HNSW + GIN Full Text Search, with SQLite fallback.
         """
+        candidate_k = max(top_k * 2, 8) if use_reranker else top_k
         is_postgres = not settings.DATABASE_URL.startswith("sqlite")
 
         if is_postgres:
             try:
-                return self._retrieve_postgres(
+                candidates = self._retrieve_postgres(
                     db=db,
                     project_id=project_id,
                     query=query,
                     paper_ids=paper_ids,
                     strategy=strategy,
-                    top_k=top_k
+                    top_k=candidate_k
                 )
             except Exception as e:
                 print(f"PostgreSQL native retrieval note: {e}. Falling back to in-memory retrieval.")
+                candidates = self._retrieve_fallback(
+                    db=db,
+                    project_id=project_id,
+                    query=query,
+                    paper_ids=paper_ids,
+                    strategy=strategy,
+                    top_k=candidate_k
+                )
+        else:
+            candidates = self._retrieve_fallback(
+                db=db,
+                project_id=project_id,
+                query=query,
+                paper_ids=paper_ids,
+                strategy=strategy,
+                top_k=candidate_k
+            )
 
-        # Fallback for SQLite or connection issues
-        return self._retrieve_fallback(
-            db=db,
-            project_id=project_id,
-            query=query,
-            paper_ids=paper_ids,
-            strategy=strategy,
-            top_k=top_k
-        )
+        if use_reranker and candidates:
+            return reranker.rerank(query=query, chunks=candidates, top_k=top_k)
+        return candidates[:top_k]
 
     def _retrieve_postgres(
         self,

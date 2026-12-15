@@ -96,30 +96,34 @@ class LLMService:
         q = (query or "").strip()
         if re.search(r"[\u0900-\u097F]", q):
             return {
+                "lang_key": "hindi",
                 "name": "Hindi (Devanagari)",
                 "needs_english_search": True,
-                "insufficient": "आपकी वर्कस्पेस में मौजूद पेपर्स में इस प्रश्न का उत्तर देने के लिए पर्याप्त जानकारी उपलब्ध नहीं है। कृपया संबंधित रिसर्च पेपर अपलोड या सेव करें।",
+                "insufficient": "आपकी वर्कस्पेस में मौजूद पेपर्स में इस प्रश्न का सीधा उत्तर उपलब्ध नहीं है।",
             }
         if re.search(r"[^\x00-\x7F]", q):
             return {
+                "lang_key": "other",
                 "name": "the exact same language and script as the user's question",
                 "needs_english_search": True,
-                "insufficient": "Insufficient evidence found in the saved papers in your workspace to answer this question accurately.",
+                "insufficient": "Insufficient evidence found in the saved papers in your workspace to answer this question directly.",
             }
         hinglish_hits = len(re.findall(
-            r"(?i)\b(?:kya|kaise|kaun|kyu|kyun|batao|bata|samjhao|isme|esme|iske|konse|konsa|mujhe|muje|mein|hai|hain|aur|nahi|karo|karke|pe|par|chahiye|dikhao)\b",
+            r"(?i)\b(?:kya|kaise|kaun|kyu|kyun|batao|bata|samjhao|isme|esme|ese|iske|usme|konse|konsa|mujhe|muje|mujhse|ujse|mein|me|hai|hain|he|aur|nahi|karo|kr|karke|pe|par|chahiye|dikhao|hindi|hindime|hinglish|baat|bolo)\b",
             q,
         ))
-        if hinglish_hits >= 2:
+        if hinglish_hits >= 2 or re.search(r"(?i)\b(?:hindi\s*me|hindime|hinglish)\b", q):
             return {
+                "lang_key": "hinglish",
                 "name": "Hinglish (clear Roman Hindi + English technical terms)",
                 "needs_english_search": True,
-                "insufficient": "Aapke workspace ke saved papers me is sawal ka jawab dene ke liye sufficient evidence nahi mila. Kripya relevant paper upload ya save karein.",
+                "insufficient": "Is sawal ka sidha jawab aapke workspace ke saved papers me nahi mila.",
             }
         return {
+            "lang_key": "english",
             "name": "the exact same language as the user's question (English)",
             "needs_english_search": False,
-            "insufficient": "Insufficient evidence found in the indexed paper collection to answer this question accurately.",
+            "insufficient": "I could not find direct evidence for this question in the saved papers of your workspace.",
         }
 
     async def prepare_retrieval_query(self, query: str, provider_override: Optional[str] = None) -> str:
@@ -162,28 +166,52 @@ class LLMService:
                 return f"{clean} {query}"
         return query
 
+    @staticmethod
+    def format_paper_references(workspace_papers: Optional[List[str]], lang_key: str) -> str:
+        if not workspace_papers:
+            if lang_key == "hindi":
+                return "\n\nअभी इस वर्कस्पेस में कोई पेपर सेव नहीं है। पहले **Global Paper Discovery** या **PDF Upload** से पेपर जोड़ें।"
+            if lang_key == "hinglish":
+                return "\n\nAbhi is workspace me koi paper saved nahi hai. Pehle **Global Paper Discovery** ya **PDF Upload** se paper add karein."
+            return "\n\nNo papers are saved in this workspace yet. Add papers from **Global Paper Discovery** or **PDF Upload** first."
+
+        titles = workspace_papers[:7]
+        if lang_key == "hindi":
+            header = "\n\nआप अपनी वर्कस्पेस में मौजूद इन सेव्ड पेपर्स के बारे में पूछ सकते हैं:"
+        elif lang_key == "hinglish":
+            header = "\n\nAap apne workspace ke in saved papers ke baare me pooch sakte ho:"
+        else:
+            header = "\n\nYou can ask questions about any of these saved papers in your workspace:"
+        lines = [f"{i}. **{t}**" for i, t in enumerate(titles, 1)]
+        return header + "\n" + "\n".join(lines)
+
     async def generate_grounded_answer(
         self,
         query: str,
         retrieved_passages: List[Dict[str, Any]],
-        provider_override: Optional[str] = None
+        provider_override: Optional[str] = None,
+        workspace_papers: Optional[List[str]] = None,
+        retrieval_query: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Generate answer grounded strictly in retrieved passages using the active provider
         (OpenAI, Google Gemini, Groq, or Ollama) with robust fallback.
         """
         lang_profile = self._detect_language_profile(query)
+        lang_key = lang_profile.get("lang_key", "english")
 
         if not retrieved_passages:
             return {
-                "answer": lang_profile["insufficient"],
+                "answer": lang_profile["insufficient"] + self.format_paper_references(workspace_papers, lang_key),
                 "citations": [],
                 "insufficient_evidence": True,
             }
 
         # Check ground-truth semantic + lexical support before synthesis (FR-05)
-        q_tokens = set(re.findall(r"[a-z0-9]{3,}", (query or "").lower())) - {
-            "what", "which", "where", "when", "these", "those", "there", "their", "about", "paper", "papers"
+        check_text = retrieval_query or query or ""
+        q_tokens = set(re.findall(r"[a-z0-9]{3,}", check_text.lower())) - {
+            "what", "which", "where", "when", "these", "those", "there", "their", "about", "paper", "papers",
+            "kya", "hai", "hain", "muje", "mujhe", "bata", "batao", "isme", "esme", "hindi", "hinglish",
         }
         max_dense = max((float(p.get("dense_score") or 0.0) for p in retrieved_passages), default=0.0)
         max_sparse = max((float(p.get("sparse_score") or 0.0) for p in retrieved_passages), default=0.0)
@@ -191,10 +219,10 @@ class LLMService:
             bool(q_tokens & set(re.findall(r"[a-z0-9]{3,}", str(p.get("content", "")).lower())))
             for p in retrieved_passages
         ) if q_tokens else True
-        weak_evidence = (not lang_profile["needs_english_search"]) and (not has_token_overlap) and (max_dense < 0.22) and (max_sparse <= 0.0)
+        weak_evidence = (not has_token_overlap) and (max_dense < 0.52) and (max_sparse <= 0.0)
         if weak_evidence:
             return {
-                "answer": lang_profile["insufficient"],
+                "answer": lang_profile["insufficient"] + self.format_paper_references(workspace_papers, lang_key),
                 "citations": [],
                 "insufficient_evidence": True,
             }
@@ -266,31 +294,26 @@ class LLMService:
                 except Exception as e:
                     print(f"Ollama call error: {type(e).__name__}: {e}.")
 
-        # 5. Deterministic fallback synthesis
-        if weak_evidence:
-            return {
-                "answer": (
-                    "Insufficient evidence found in the indexed paper collection to verify or answer this question.\n\n"
-                    f"None of the {len(retrieved_passages)} retrieved passages contain strong lexical or semantic support for '{query}'."
-                ),
-                "provider": "deterministic-offline",
-                "insufficient_evidence": True,
-            }
+        # 5. Deterministic fallback synthesis (localized cleanly for Hindi / Hinglish / English)
+        if lang_key == "hindi":
+            intro = f"आपकी वर्कस्पेस में मौजूद **{len(retrieved_passages)}** प्रासंगिक सेक्शन के आधार पर मुख्य जानकारी:\n"
+            outro = "\n\nपूरा संदर्भ और पेज उद्धरण देखने के लिए नीचे दिए गए **Citation Cards** पर क्लिक करें।"
+        elif lang_key == "hinglish":
+            intro = f"Aapke workspace ke **{len(retrieved_passages)}** relevant paper passages ke base par mukhya jankari:\n"
+            outro = "\n\nPoora context aur exact page dekhne ke liye niche diye **Citation Cards** par click karein."
+        else:
+            intro = f"Based on **{len(retrieved_passages)}** relevant passages from your indexed workspace papers:\n"
+            outro = "\n\nClick any **Citation Card** below to inspect the exact paper page and verbatim excerpt."
 
-        synthesis_lines = [
-            f"Based on the analysis of {len(retrieved_passages)} retrieved passages from your indexed collection:\n",
-        ]
+        synthesis_lines = [intro]
         for idx, passage in enumerate(retrieved_passages[:3]):
             paper_title = passage.get("paper", {}).get("title", "Indexed Paper")
             page_num = passage.get("page_number", 1)
             sec = passage.get("section_name", "Content")
-            excerpt = passage.get("content", "")[:200]
-            synthesis_lines.append(f"• **[Source {idx+1}] ({paper_title}, Page {page_num} - {sec})**: \"{excerpt}...\"")
-        
-        synthesis_lines.append(
-            f"\n\n*Synthesis regarding '{query}'*: The literature highlights key empirical findings in the sections above. "
-            "Refer to the source citations below for full section context."
-        )
+            excerpt = str(passage.get("content", "")).strip()[:240]
+            synthesis_lines.append(f"- **[Source {idx+1}] ({paper_title} — Page {page_num}, {sec})**: \"{excerpt}...\"")
+
+        synthesis_lines.append(outro)
 
         return {"answer": "\n".join(synthesis_lines), "provider": "deterministic-offline", "insufficient_evidence": False}
 

@@ -3,79 +3,67 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
+import { ArrowUp, Square, X, Zap } from "lucide-react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
-import { Message, Citation, Project } from "@/types";
-
-const WELCOME_MESSAGE: Message = {
-  id: "m-welcome",
-  conversation_id: "welcome",
-  role: "assistant",
-  content: "Hello! I am your AI Research Assistant. Ask any academic question across your saved papers and I will answer with verifiable page citations.",
-  citations: [],
-  created_at: new Date().toISOString()
-};
+import { setActiveWorkspaceId } from "@/lib/workspaceSession";
+import { useChatQueueStore, WELCOME_MESSAGE } from "@/lib/chatQueueStore";
+import { Citation, Project } from "@/types";
 
 export default function ResearchChatPage() {
   const params = useParams();
   const projectId = (params?.projectId as string) || "";
 
   const [project, setProject] = useState<Project | null>(null);
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [apiError, setApiError] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE]);
+  const [projectError, setProjectError] = useState<string | null>(null);
   const [inputMsg, setInputMsg] = useState("");
-  const [loading, setLoading] = useState(false);
   const [strategy, setStrategy] = useState<"hybrid" | "dense" | "bm25">("hybrid");
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const projectChat = useChatQueueStore((s) => s.byProject[projectId]);
+  const ensureProjectLoaded = useChatQueueStore((s) => s.ensureProjectLoaded);
+  const enqueueMessage = useChatQueueStore((s) => s.enqueueMessage);
+  const stopCurrentGeneration = useChatQueueStore((s) => s.stopCurrentGeneration);
+  const prioritizeAndRunQueuedItem = useChatQueueStore((s) => s.prioritizeAndRunQueuedItem);
+  const removeQueuedItem = useChatQueueStore((s) => s.removeQueuedItem);
+  const clearHistory = useChatQueueStore((s) => s.clearHistory);
+
+  const messages = projectChat?.messages && projectChat.messages.length > 0 ? projectChat.messages : [WELCOME_MESSAGE];
+  const queue = projectChat?.queue || [];
+  const loading = Boolean(projectChat?.isProcessing);
+  const activePrompt = projectChat?.activePrompt || null;
+  const apiError = projectError || projectChat?.apiError || null;
+
   useEffect(() => {
     setSelectedCitation(null);
-    setConversationId(null);
-    setMessages([WELCOME_MESSAGE]);
     if (projectId) {
+      setActiveWorkspaceId(projectId, false);
       fetchProjectInfo();
-      fetchChatHistory();
+      void ensureProjectLoaded(projectId);
     } else {
-      setApiError("No project selected. Please open a workspace from the Dashboard.");
+      setProjectError("No project selected. Please open a workspace from the Dashboard.");
     }
-  }, [projectId]);
+  }, [projectId, ensureProjectLoaded]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  }, [messages.length, loading, queue.length]);
 
   const fetchProjectInfo = async () => {
     try {
-      setApiError(null);
+      setProjectError(null);
       const data = await apiRequest<Project>(`/projects/${projectId}`);
       if (data) setProject(data);
     } catch (err: any) {
       setProject(null);
       if (err instanceof ApiError && err.status === 401) {
-        setApiError("Authentication required. Please sign in to chat with this project.");
+        setProjectError("Authentication required. Please sign in to chat with this project.");
       } else {
-        setApiError(err?.message || "Failed to load project workspace.");
+        setProjectError(err?.message || "Failed to load project workspace.");
       }
-    }
-  };
-
-  const fetchChatHistory = async () => {
-    try {
-      const data = await apiRequest<{ conversation_id: string | null; messages: Message[] }>(
-        `/chat/project/${projectId}/history`
-      );
-      if (data.conversation_id) {
-        setConversationId(data.conversation_id);
-      }
-      if (data.messages && data.messages.length > 0) {
-        setMessages(data.messages);
-      }
-    } catch {
-      // Ignore if history endpoint fails before project check
     }
   };
 
@@ -98,53 +86,13 @@ export default function ResearchChatPage() {
     }
   ];
 
-  const handleSendMessage = async (textToSend?: string) => {
-    const text = (textToSend || inputMsg).trim();
-    if (!text || loading) return;
-
-    setInputMsg("");
-
-    const userMsgObj: Message = {
-      id: `user-${Date.now()}`,
-      conversation_id: "c1",
-      role: "user",
-      content: text,
-      citations: [],
-      created_at: new Date().toISOString()
-    };
-    setMessages((prev) => [...prev, userMsgObj]);
-    setLoading(true);
-
-    try {
-      setApiError(null);
-      const resp = await apiRequest<Message>("/chat", {
-        method: "POST",
-        body: JSON.stringify({
-          project_id: projectId,
-          conversation_id: conversationId,
-          message: text,
-          strategy: strategy
-        })
-      });
-      if (resp.conversation_id) {
-        setConversationId(resp.conversation_id);
-      }
-      setMessages((prev) => [...prev, resp]);
-    } catch (err: any) {
-      const errMsg = err?.message || "Failed to retrieve grounded response from backend API.";
-      setApiError(errMsg);
-      const errorBubble: Message = {
-        id: `error-${Date.now()}`,
-        conversation_id: "c1",
-        role: "assistant",
-        content: `Error: ${errMsg}`,
-        citations: [],
-        created_at: new Date().toISOString()
-      };
-      setMessages((prev) => [...prev, errorBubble]);
-    } finally {
-      setLoading(false);
+  const handleSendMessage = (textToSend?: string, interruptNow = false) => {
+    const text = (textToSend ?? inputMsg).trim();
+    if (!text || !projectId) return;
+    if (!textToSend) {
+      setInputMsg("");
     }
+    enqueueMessage(projectId, text, strategy, interruptNow);
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -154,16 +102,14 @@ export default function ResearchChatPage() {
   };
 
   const handleClearChat = async () => {
-    if (!confirm("Clear current conversation history?")) return;
+    if (!confirm("Clear current conversation history and queued messages?")) return;
     try {
       if (projectId) {
-        await apiRequest(`/chat/project/${projectId}/history`, { method: "DELETE" });
+        await clearHistory(projectId);
       }
-      setConversationId(null);
       setSelectedCitation(null);
-      setMessages([WELCOME_MESSAGE]);
     } catch (err: any) {
-      setApiError(err?.message || "Failed to clear conversation history.");
+      setProjectError(err?.message || "Failed to clear conversation history.");
     }
   };
 
@@ -388,8 +334,21 @@ export default function ResearchChatPage() {
               {/* Loading Indicator */}
               {loading && (
                 <div className="max-w-4xl mx-auto">
-                  <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-xs p-4 shadow-xs text-xs text-slate-600">
-                    Searching your research papers...
+                  <div className="bg-white border border-royal-200 rounded-2xl rounded-tl-xs p-4 shadow-xs text-xs text-slate-600 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full bg-royal-600 animate-pulse shrink-0" />
+                      <span className="truncate">
+                        Searching your research papers{activePrompt ? ` for "${activePrompt}"` : ""}...
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => stopCurrentGeneration(projectId, false)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200 shrink-0 transition"
+                    >
+                      <Square className="w-3 h-3 fill-current" />
+                      Stop
+                    </button>
                   </div>
                 </div>
               )}
@@ -397,33 +356,112 @@ export default function ResearchChatPage() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Floating Bottom Input Bar */}
-            <div className="p-2.5 sm:p-4 bg-gradient-to-t from-white via-white to-transparent">
+            {/* Queued Messages + Floating Bottom Input Bar */}
+            <div className="p-2.5 sm:p-4 bg-gradient-to-t from-white via-white to-transparent space-y-2">
+              {queue.length > 0 && (
+                <div className="max-w-4xl mx-auto bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 px-1">
+                    <span>Queued Messages ({queue.length}) — auto-runs after current reply</span>
+                    <button
+                      type="button"
+                      onClick={() => stopCurrentGeneration(projectId, true)}
+                      className="text-[10px] font-semibold text-rose-600 hover:underline"
+                    >
+                      Clear queue
+                    </button>
+                  </div>
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    {queue.map((qItem, idx) => (
+                      <div
+                        key={qItem.id}
+                        className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-1.5 py-0.5 rounded bg-royal-100 text-royal-700 font-bold text-[10px] shrink-0">
+                            #{idx + 1}
+                          </span>
+                          <span className="text-slate-800 truncate">{qItem.text}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => prioritizeAndRunQueuedItem(projectId, qItem.id)}
+                            title="Run this message immediately (interrupt current)"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-royal-50 hover:bg-royal-100 text-royal-700 font-bold text-[10px] border border-royal-200 transition"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                            Run Now
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeQueuedItem(projectId, qItem.id)}
+                            title="Remove from queue"
+                            className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSendMessage();
                 }}
-                className="max-w-4xl mx-auto bg-white border border-slate-300/80 rounded-2xl shadow-card focus-within:border-royal-500 focus-within:ring-4 focus-within:ring-royal-100 transition p-1.5 sm:p-2 flex items-center gap-2"
+                className="max-w-4xl mx-auto bg-white border border-slate-300/80 rounded-2xl shadow-card focus-within:border-royal-500 focus-within:ring-4 focus-within:ring-royal-100 transition p-1.5 sm:p-2 flex items-center gap-1.5 sm:gap-2"
               >
                 <input
                   type="text"
                   value={inputMsg}
                   onChange={(e) => setInputMsg(e.target.value)}
-                  placeholder="Ask a research question across your saved papers..."
+                  placeholder={
+                    loading
+                      ? "Type your next question to queue, or click Run Now..."
+                      : "Ask a research question across your saved papers..."
+                  }
                   className="flex-1 min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none bg-transparent"
-                  disabled={loading}
                 />
-                <button
-                  type="submit"
-                  disabled={loading || !inputMsg.trim()}
-                  className="px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                >
-                  Send
-                </button>
+
+                {loading && inputMsg.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => handleSendMessage(undefined, true)}
+                    title="Interrupt current reply and send this question immediately"
+                    className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm transition shrink-0"
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Run Now</span>
+                  </button>
+                )}
+
+                {loading && !inputMsg.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => stopCurrentGeneration(projectId, false)}
+                    title="Stop current generation"
+                    className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition shrink-0"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                    <span>Stop</span>
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!inputMsg.trim()}
+                    title={loading ? "Add to message queue" : "Send message"}
+                    className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                    <span>{loading ? "Queue" : "Send"}</span>
+                  </button>
+                )}
               </form>
-              <p className="text-center text-[10px] text-slate-400 mt-1.5 sm:mt-2">
-                All responses are grounded in the research papers saved in your workspace.
+              <p className="text-center text-[10px] text-slate-400 mt-1">
+                All responses are grounded in the research papers saved in your workspace. Requests continue in the background across pages.
               </p>
             </div>
           </div>

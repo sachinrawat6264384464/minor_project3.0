@@ -35,8 +35,15 @@ WORKSPACE_OVERVIEW_PATTERNS = re.compile(
     r"which\s+papers?|"
     r"kons[ae]?\s+paper|kaun\s*s[ae]?\s+paper|"
     r"apne\s+pass\s+kons|kya\s+data\s+h[ae]i?|"
-    r"usme\s+kya\s+h[ae]i?|isme\s+kya\s+h[ae]i?|"
+    r"(?:usme|isme|esme|ese)\s+kya(?:\s+kya)?\s+h[ae]i?|"
+    r"bata(?:o)?\s+(?:ki|kl)?\s*(?:usme|isme|esme|ese)?\s*kya(?:\s+kya)?\s+h[ae]i?|"
     r"workspace\s+(?:summary|overview|contents))",
+    re.IGNORECASE,
+)
+
+LANGUAGE_SWITCH_PATTERNS = re.compile(
+    r"(?:(?:hindi\s*me|hindime|hinglish(?:\s*me)?|hindi)\s+(?:baat|bat|bolo|likho|samjhao|reply|jawab|kr|kar|karo)|"
+    r"(?:talk|speak|reply|answer|chat)\s+(?:to\s+me\s+)?in\s+(?:hindi|hinglish))",
     re.IGNORECASE,
 )
 
@@ -64,6 +71,21 @@ def _quick_workspace_reply(db: Session, project: Project, message: str) -> Optio
             "• Which datasets and evaluation metrics are reported?\n"
             "• What limitations or future research directions do the authors state?"
         )
+    if LANGUAGE_SWITCH_PATTERNS.search(message.strip()):
+        papers = (
+            db.query(Paper)
+            .filter(Paper.project_id == project.id)
+            .order_by(Paper.created_at.desc())
+            .all()
+        )
+        lines = [
+            f"Bilkul! Main aapse **Hinglish / Hindi** aur English dono me baat kar sakta hoon.",
+            f"Aapke workspace **{project.title}** me abhi **{len(papers)}** saved paper(s) hain:",
+        ]
+        for idx, p in enumerate(papers[:7], 1):
+            lines.append(f"{idx}. **{p.title}**")
+        lines.append("\nAap inme se kisi bhi paper ke method, results, ya limitations ke baare me Hindi/Hinglish me pooch sakte ho!")
+        return "\n".join(lines)
     if WORKSPACE_OVERVIEW_PATTERNS.search(message.strip()):
         papers = (
             db.query(Paper)
@@ -72,7 +94,11 @@ def _quick_workspace_reply(db: Session, project: Project, message: str) -> Optio
             .all()
         )
         if papers:
-            lines = [f"Your workspace **{project.title}** currently has **{len(papers)}** saved paper(s):\n"]
+            lang_key = llm_service._detect_language_profile(message).get("lang_key", "english")
+            if lang_key in ("hindi", "hinglish"):
+                lines = [f"Aapke workspace **{project.title}** me abhi **{len(papers)}** saved paper(s) hain:\n"]
+            else:
+                lines = [f"Your workspace **{project.title}** currently has **{len(papers)}** saved paper(s):\n"]
             for idx, p in enumerate(papers, 1):
                 meta_parts = [str(p.year)] if p.year else []
                 if p.venue:
@@ -83,7 +109,10 @@ def _quick_workspace_reply(db: Session, project: Project, message: str) -> Optio
                     summary = str(p.extracted_findings.get("objective") or "").strip()
                 snippet = f"\n  Summary: {summary[:180]}..." if summary else ""
                 lines.append(f"{idx}. **{p.title}**{meta_str} — Status: `{p.ingestion_status}`{snippet}")
-            lines.append("\nYou can ask specific questions about any of these titles, methods, or findings.")
+            if lang_key in ("hindi", "hinglish"):
+                lines.append("\nAap inme se kisi bhi paper ke baare me specific sawal pooch sakte ho.")
+            else:
+                lines.append("\nYou can ask specific questions about any of these titles, methods, or findings.")
             return "\n".join(lines)
     return None
 
@@ -234,11 +263,18 @@ async def chat_with_collection(
         top_k=top_k_val,
     )
 
+    workspace_paper_titles = [
+        p.title
+        for p in db.query(Paper).filter(Paper.project_id == project.id).order_by(Paper.created_at.desc()).all()
+    ]
+
     if not chunks:
         no_match_res = await llm_service.generate_grounded_answer(
             query=chat_in.message,
             retrieved_passages=[],
             provider_override=effective_provider,
+            workspace_papers=workspace_paper_titles,
+            retrieval_query=search_query,
         )
         assistant_msg = Message(
             conversation_id=conversation.id,
@@ -258,7 +294,9 @@ async def chat_with_collection(
     llm_res = await llm_service.generate_grounded_answer(
         query=chat_in.message,
         retrieved_passages=chunks,
-        provider_override=effective_provider
+        provider_override=effective_provider,
+        workspace_papers=workspace_paper_titles,
+        retrieval_query=search_query,
     )
 
     # 5. Save Assistant Message

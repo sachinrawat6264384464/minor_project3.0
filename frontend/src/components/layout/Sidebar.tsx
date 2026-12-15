@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { apiRequest, ApiError } from "@/lib/api";
+import { useChatQueueStore } from "@/lib/chatQueueStore";
 import { Project } from "@/types";
 
 interface SidebarProps {
@@ -22,6 +23,10 @@ export default function Sidebar({ projectId }: SidebarProps) {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [userName, setUserName] = useState<string>("Researcher");
   const [userRole, setUserRole] = useState<string>("Account");
+  const activeChatState = useChatQueueStore((s) =>
+    projectId ? s.byProject[projectId] : s.byProject[activeProject?.id || ""]
+  );
+  const isChatBusy = Boolean(activeChatState?.isProcessing || (activeChatState?.queue?.length ?? 0) > 0);
 
   useEffect(() => {
     const handleOpenDrawer = () => setMobileOpen(true);
@@ -299,6 +304,14 @@ export default function Sidebar({ projectId }: SidebarProps) {
                   {showCount && (
                     <span className="px-1.5 py-0.5 rounded-full bg-royal-900/60 border border-royal-500/30 text-[10px] font-bold text-white shrink-0">
                       {activeProject.paper_count ?? 0}
+                    </span>
+                  )}
+                  {item.label === "Research Chat" && isChatBusy && (
+                    <span
+                      title="Chat processing in background"
+                      className="px-1.5 py-0.5 rounded-full bg-emerald-500/90 text-[9px] font-bold text-white shrink-0 animate-pulse"
+                    >
+                      {activeChatState?.queue?.length ? `Q:${activeChatState.queue.length}` : "Live"}
                     </span>
                   )}
                 </Link>

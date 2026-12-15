@@ -1,4 +1,5 @@
 from typing import List, Dict, Any, Optional, Tuple
+import asyncio
 import json
 import re
 import threading
@@ -19,6 +20,8 @@ class LLMService:
         self._default_provider = settings.AI_PROVIDER
         self._user_providers: Dict[str, str] = {}
         self._provider_lock = threading.Lock()
+        self._ollama_locks: Dict[int, asyncio.Lock] = {}
+        self._ollama_locks_guard = threading.Lock()
         self.openai_api_key = settings.OPENAI_API_KEY
         self.openai_model = settings.LLM_MODEL
         self.gemini_api_key = settings.GEMINI_API_KEY
@@ -27,6 +30,14 @@ class LLMService:
         self.groq_model = settings.GROQ_MODEL
         self.ollama_base_url = settings.OLLAMA_BASE_URL
         self.ollama_model = settings.OLLAMA_MODEL
+
+    def _get_ollama_lock(self) -> asyncio.Lock:
+        """Serialize local Ollama requests per running event loop to avoid single-slot CPU thrashing."""
+        loop_id = id(asyncio.get_running_loop())
+        with self._ollama_locks_guard:
+            if loop_id not in self._ollama_locks:
+                self._ollama_locks[loop_id] = asyncio.Lock()
+            return self._ollama_locks[loop_id]
 
     @property
     def provider(self) -> str:
@@ -321,19 +332,21 @@ class LLMService:
             except Exception as exc:
                 raise LLMProviderError(f"Groq structured generation failed: {type(exc).__name__}") from exc
 
-        # Ollama local provider (allow slightly longer local inference timeout & deterministic options)
+        # Ollama local provider (serialize slot access, keep model warm, allow local inference budget)
         url = f"{self.ollama_base_url.rstrip('/')}/api/generate"
         payload = {
             "model": self.ollama_model,
             "prompt": f"{system_prompt}\n\n{user_prompt}",
             "format": "json",
             "stream": False,
+            "keep_alive": "15m",
             "options": {"temperature": 0.0},
         }
         try:
-            ollama_timeout = max(timeout_seconds, 90.0)
-            async with httpx.AsyncClient(timeout=ollama_timeout) as client:
-                resp = await client.post(url, json=payload)
+            ollama_timeout = max(timeout_seconds, 240.0)
+            async with self._get_ollama_lock():
+                async with httpx.AsyncClient(timeout=ollama_timeout) as client:
+                    resp = await client.post(url, json=payload)
             if resp.status_code != 200:
                 raise LLMProviderError(
                     f"Ollama HTTP {resp.status_code}",
@@ -405,11 +418,12 @@ class LLMService:
             "keep_alive": "15m",
             "options": {"temperature": 0.2},
         }
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data.get("response")
-            return None
+        async with self._get_ollama_lock():
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                resp = await client.post(url, json=payload)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data.get("response")
+                return None
 
 llm_service = LLMService()

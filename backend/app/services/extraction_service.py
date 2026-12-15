@@ -204,8 +204,15 @@ class ResearchExtractionService:
         )
         return ordered
 
-    def _build_chunk_batches(self, chunks: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
+    def _build_chunk_batches(
+        self,
+        chunks: List[Dict[str, Any]],
+        max_chunks: Optional[int] = None,
+        max_chars: Optional[int] = None,
+    ) -> List[List[Dict[str, Any]]]:
         """Partition selected chunks into bounded prompt batches to avoid context overflow."""
+        limit_chunks = max_chunks or self.batch_max_chunks
+        limit_chars = max_chars or self.batch_max_chars
         batches: List[List[Dict[str, Any]]] = []
         current_batch: List[Dict[str, Any]] = []
         current_chars = 0
@@ -213,8 +220,8 @@ class ResearchExtractionService:
         for c in chunks:
             text_len = len(c.get("content", ""))
             if current_batch and (
-                len(current_batch) >= self.batch_max_chunks
-                or current_chars + text_len > self.batch_max_chars
+                len(current_batch) >= limit_chunks
+                or current_chars + text_len > limit_chars
             ):
                 batches.append(current_batch)
                 current_batch = []
@@ -440,13 +447,28 @@ class ResearchExtractionService:
                 raise ValueError("Paper has no indexed text chunks available for structured extraction.")
 
             selected = self._select_candidate_chunks(db, paper, all_chunks, chunks_by_id)
-            batches = self._build_chunk_batches(selected)
+            used_provider = (provider_override or llm_service.provider).strip().lower()
+            used_model = llm_service.get_model_name(used_provider)
+
+            # Use compact representative batches for local CPU Ollama so prompts finish before timeout
+            if used_provider == "ollama":
+                rep_chunks: List[Dict[str, Any]] = []
+                sec_counts: Dict[str, int] = {}
+                for c in selected:
+                    sec = c["section_name"]
+                    if sec_counts.get(sec, 0) < 1 or len(rep_chunks) < 6:
+                        rep_chunks.append(c)
+                        sec_counts[sec] = sec_counts.get(sec, 0) + 1
+                    if len(rep_chunks) >= 6:
+                        break
+                batches = self._build_chunk_batches(rep_chunks or selected[:6], max_chunks=2, max_chars=4000)
+            else:
+                batches = self._build_chunk_batches(selected)
 
             batch_outputs: List[Dict[str, Any]] = []
             had_batch_failures = False
             last_batch_error: Optional[str] = None
-            used_provider = provider_override or llm_service.provider
-            used_model = llm_service.get_model_name(used_provider)
+            consecutive_failures = 0
 
             for idx, batch in enumerate(batches):
                 try:
@@ -458,11 +480,13 @@ class ResearchExtractionService:
                         provider_override=provider_override,
                     )
                     batch_outputs.append(out)
+                    consecutive_failures = 0
                 except LLMProviderError as exc:
                     had_batch_failures = True
                     last_batch_error = str(exc)
-                    if not getattr(exc, "retryable", True):
-                        # Fail fast on non-retryable auth/configuration errors instead of burning remaining batches
+                    consecutive_failures += 1
+                    if not getattr(exc, "retryable", True) or consecutive_failures >= 2:
+                        # Fail fast on non-retryable errors or repeated batch timeouts
                         raise
 
             if not batch_outputs:

@@ -1,7 +1,10 @@
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.db import session as db_session_module
@@ -235,7 +238,7 @@ class ResearchExtractionService:
         return batches
 
     @staticmethod
-    def _format_batch_prompt(paper: Paper, batch: List[Dict[str, Any]], batch_idx: int, total_batches: int) -> str:
+    def _format_batch_prompt(paper: Any, batch: List[Dict[str, Any]], batch_idx: int, total_batches: int) -> str:
         passages = []
         for c in batch:
             meta = c.get("chunk_metadata") or {}
@@ -249,8 +252,9 @@ class ResearchExtractionService:
                 f"normalized_section: {norm_sec}\n"
                 f"content:\n{c['content']}\n"
             )
+        paper_title = getattr(paper, "title", "") or ""
         return (
-            f"Paper Title: {paper.title}\n"
+            f"Paper Title: {paper_title}\n"
             f"Batch: {batch_idx + 1} of {total_batches}\n\n"
             f"Passages:\n" + "\n".join(passages)
         )
@@ -315,7 +319,7 @@ class ResearchExtractionService:
 
     async def _call_batch_with_retry(
         self,
-        paper: Paper,
+        paper: Any,
         batch: List[Dict[str, Any]],
         batch_idx: int,
         total_batches: int,
@@ -323,6 +327,7 @@ class ResearchExtractionService:
     ) -> Tuple[Dict[str, Any], str, str]:
         user_prompt = self._format_batch_prompt(paper, batch, batch_idx, total_batches)
         last_error: Optional[Exception] = None
+        paper_id = getattr(paper, "id", "unknown")
 
         for attempt in range(self.max_retries + 1):
             try:
@@ -344,7 +349,7 @@ class ResearchExtractionService:
                     batch_idx + 1,
                     total_batches,
                     attempt + 1,
-                    paper.id,
+                    paper_id,
                     exc,
                 )
                 if not getattr(exc, "retryable", True):
@@ -425,6 +430,18 @@ class ResearchExtractionService:
         db.refresh(analysis)
         return analysis
 
+    @staticmethod
+    def _refresh_db_connection(db: Session) -> None:
+        """Ensure DB connection is alive after long async LLM work (recovers dropped Neon SSL sockets)."""
+        try:
+            db.execute(text("SELECT 1"))
+        except OperationalError:
+            try:
+                db.rollback()
+            except Exception:
+                db.invalidate()
+            db.expire_all()
+
     async def execute_extraction(
         self,
         db: Session,
@@ -441,6 +458,10 @@ class ResearchExtractionService:
         if not analysis or not paper:
             raise ValueError("Paper or PaperAnalysis record not found")
 
+        paper_id_val = str(paper.id)
+        paper_title_val = str(paper.title or "")
+        analysis_created_at = analysis.created_at
+
         try:
             all_chunks, chunks_by_id = self._load_paper_chunks(db, paper)
             if not all_chunks:
@@ -456,15 +477,22 @@ class ResearchExtractionService:
                 sec_counts: Dict[str, int] = {}
                 for c in selected:
                     sec = c["section_name"]
-                    if sec_counts.get(sec, 0) < 1 or len(rep_chunks) < 6:
+                    if sec_counts.get(sec, 0) < 1 or len(rep_chunks) < 4:
                         rep_chunks.append(c)
                         sec_counts[sec] = sec_counts.get(sec, 0) + 1
-                    if len(rep_chunks) >= 6:
+                    if len(rep_chunks) >= 4:
                         break
-                batches = self._build_chunk_batches(rep_chunks or selected[:6], max_chunks=2, max_chars=4000)
+                batches = self._build_chunk_batches(rep_chunks or selected[:4], max_chunks=2, max_chars=5500)
             else:
                 batches = self._build_chunk_batches(selected)
 
+            # End open read transaction before long-running async LLM inference so Neon does not drop idle sockets
+            try:
+                db.commit()
+            except Exception:
+                db.rollback()
+
+            paper_ref = SimpleNamespace(id=paper_id_val, title=paper_title_val)
             batch_outputs: List[Dict[str, Any]] = []
             had_batch_failures = False
             last_batch_error: Optional[str] = None
@@ -473,7 +501,7 @@ class ResearchExtractionService:
             for idx, batch in enumerate(batches):
                 try:
                     out, used_provider, used_model = await self._call_batch_with_retry(
-                        paper=paper,
+                        paper=paper_ref,
                         batch=batch,
                         batch_idx=idx,
                         total_batches=len(batches),
@@ -495,7 +523,7 @@ class ResearchExtractionService:
             consolidated_raw = self._merge_batch_extractions(batch_outputs)
             validated: PaperExtractionData = evidence_validator.validate_extraction_payload(
                 raw_payload=consolidated_raw,
-                paper_id=paper.id,
+                paper_id=paper_id_val,
                 chunks_by_id=chunks_by_id,
                 provider_used=used_provider,
                 model_used=used_model,
@@ -503,47 +531,68 @@ class ResearchExtractionService:
             )
 
             now_utc = datetime.now(timezone.utc)
-            validated.created_at = analysis.created_at or now_utc
+            validated.created_at = analysis_created_at or now_utc
             validated.updated_at = now_utc
 
-            # Deactivate previous active versions ONLY after replacement validation succeeds
-            db.query(PaperAnalysis).filter(
-                PaperAnalysis.paper_id == paper.id,
-                PaperAnalysis.id != analysis.id,
-                PaperAnalysis.is_active == True,
-            ).update({"is_active": False})
+            # Re-verify connection & re-fetch rows after async LLM inference (retry once if SSL dropped)
+            for persist_attempt in range(2):
+                try:
+                    self._refresh_db_connection(db)
+                    analysis = db.query(PaperAnalysis).filter(PaperAnalysis.id == analysis_id).first()
+                    paper = db.query(Paper).filter(Paper.id == paper_id_val).first()
+                    if not analysis or not paper:
+                        raise ValueError("Paper or PaperAnalysis record disappeared before save")
 
-            analysis.status = validated.extraction_status
-            analysis.provider_used = used_provider
-            analysis.model_used = used_model
-            analysis.extraction_data = validated.model_dump(mode="json")
-            analysis.error_message = (
-                f"Partial failure on subset of batches: {last_batch_error}"
-                if had_batch_failures and last_batch_error
-                else None
-            )
-            analysis.is_active = True
-            analysis.updated_at = now_utc
+                    # Deactivate previous active versions ONLY after replacement validation succeeds
+                    db.query(PaperAnalysis).filter(
+                        PaperAnalysis.paper_id == paper_id_val,
+                        PaperAnalysis.id != analysis.id,
+                        PaperAnalysis.is_active == True,
+                    ).update({"is_active": False})
 
-            # Synchronize summary fields cleanly to Paper.extracted_findings for backward compat
-            paper.extracted_findings = self._to_legacy_summary(validated)
-            db.commit()
-            db.refresh(analysis)
-            return analysis
+                    analysis.status = validated.extraction_status
+                    analysis.provider_used = used_provider
+                    analysis.model_used = used_model
+                    analysis.extraction_data = validated.model_dump(mode="json")
+                    analysis.error_message = (
+                        f"Partial failure on subset of batches: {last_batch_error}"
+                        if had_batch_failures and last_batch_error
+                        else None
+                    )
+                    analysis.is_active = True
+                    analysis.updated_at = now_utc
+
+                    # Synchronize summary fields cleanly to Paper.extracted_findings for backward compat
+                    paper.extracted_findings = self._to_legacy_summary(validated)
+                    db.commit()
+                    db.refresh(analysis)
+                    return analysis
+                except OperationalError:
+                    db.rollback()
+                    db.expire_all()
+                    if persist_attempt == 1:
+                        raise
 
         except Exception as exc:
-            db.rollback()
+            try:
+                db.rollback()
+            except Exception:
+                db.invalidate()
             safe_msg = str(exc)[:400]
-            # Re-fetch analysis safely after rollback
-            analysis = db.query(PaperAnalysis).filter(PaperAnalysis.id == analysis_id).first()
-            if analysis:
-                analysis.status = "FAILED"
-                analysis.is_active = False
-                analysis.error_message = safe_msg
-                analysis.updated_at = datetime.now(timezone.utc)
-                db.commit()
-                db.refresh(analysis)
-            logger.error("Structured extraction failed for paper %s: %s", paper_id, safe_msg)
+            # Re-fetch analysis safely after rollback / reconnect
+            try:
+                self._refresh_db_connection(db)
+                analysis = db.query(PaperAnalysis).filter(PaperAnalysis.id == analysis_id).first()
+                if analysis:
+                    analysis.status = "FAILED"
+                    analysis.is_active = False
+                    analysis.error_message = safe_msg
+                    analysis.updated_at = datetime.now(timezone.utc)
+                    db.commit()
+                    db.refresh(analysis)
+            except Exception as persist_err:
+                logger.error("Failed persisting FAILED status for paper %s: %s", paper_id_val, persist_err)
+            logger.error("Structured extraction failed for paper %s: %s", paper_id_val, safe_msg)
             return analysis
 
     async def run_extraction_background(
@@ -564,7 +613,13 @@ class ResearchExtractionService:
                 provider_override=provider_override,
             )
         finally:
-            db.close()
+            try:
+                db.close()
+            except Exception:
+                try:
+                    db.invalidate()
+                except Exception:
+                    pass
 
     def get_latest_analysis_response(self, db: Session, paper: Paper) -> PaperAnalysisResponse:
         """

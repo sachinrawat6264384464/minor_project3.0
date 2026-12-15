@@ -18,9 +18,15 @@ engine_kwargs = {
 if db_url.startswith("sqlite"):
     connect_args["check_same_thread"] = False
 else:
-    # Serverless Neon Postgres optimizations
+    # Serverless Neon Postgres optimizations: TCP keepalives + short pool recycle
+    connect_args.update({
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 5,
+    })
     engine_kwargs["pool_pre_ping"] = True
-    engine_kwargs["pool_recycle"] = 300
+    engine_kwargs["pool_recycle"] = 120
 
 engine = create_engine(
     db_url,
@@ -36,4 +42,10 @@ def get_db():
     try:
         yield db
     finally:
-        db.close()
+        try:
+            db.close()
+        except Exception:
+            try:
+                db.invalidate()
+            except Exception:
+                pass

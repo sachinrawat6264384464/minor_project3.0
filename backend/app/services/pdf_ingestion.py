@@ -208,7 +208,13 @@ class PDFIngestionService:
                 return
             await self.process_and_index_paper(db=db, paper=paper, pdf_bytes=pdf_bytes)
         finally:
-            db.close()
+            try:
+                db.close()
+            except Exception:
+                try:
+                    db.invalidate()
+                except Exception:
+                    pass
 
     def _extract_findings_fallback(self, sections_map: Dict[str, str]) -> Dict[str, Any]:
         return {

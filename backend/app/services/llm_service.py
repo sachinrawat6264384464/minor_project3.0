@@ -125,50 +125,52 @@ class LLMService:
 
         user_prompt = f"User Query: {query}\n\nRetrieved Academic Context:\n{context_str}"
 
-        # 1. Try Google Gemini if selected or configured
-        if target_provider == "gemini" and self.gemini_api_key:
-            try:
-                gemini_res = await self._call_gemini(system_prompt, user_prompt)
-                if gemini_res:
-                    return {"answer": gemini_res, "provider": "gemini"}
-            except Exception as e:
-                print(f"Gemini call error: {e}. Trying fallback.")
+        # Build ordered provider attempt list: preferred provider first, then other configured cloud providers
+        ordered_providers: List[str] = []
+        if target_provider in VALID_PROVIDERS:
+            ordered_providers.append(target_provider)
+        for fallback_p in ("gemini", "groq", "openai"):
+            if fallback_p not in ordered_providers:
+                ordered_providers.append(fallback_p)
 
-        # 2. Try Groq if selected or configured
-        if target_provider == "groq" and self.groq_api_key:
-            try:
-                groq_res = await self._call_groq(system_prompt, user_prompt)
-                if groq_res:
-                    return {"answer": groq_res, "provider": "groq"}
-            except Exception as e:
-                print(f"Groq call error: {e}. Trying fallback.")
-
-        # 3. Try OpenAI (default primary)
-        if (target_provider == "openai" or not target_provider) and self.openai_api_key:
-            try:
-                from openai import AsyncOpenAI
-                client = AsyncOpenAI(api_key=self.openai_api_key)
-                response = await client.chat.completions.create(
-                    model=self.openai_model,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt}
-                    ],
-                    temperature=0.2
-                )
-                answer_text = response.choices[0].message.content
-                return {"answer": answer_text, "provider": "openai"}
-            except Exception as e:
-                print(f"OpenAI call error: {e}. Falling back.")
-
-        # 4. Try Ollama if selected
-        if target_provider == "ollama":
-            try:
-                ollama_res = await self._call_ollama(system_prompt, user_prompt)
-                if ollama_res:
-                    return {"answer": ollama_res, "provider": "ollama"}
-            except Exception as e:
-                print(f"Ollama call error: {type(e).__name__}: {e}.")
+        for prov in ordered_providers:
+            if prov == "gemini" and self.gemini_api_key:
+                try:
+                    gemini_res = await self._call_gemini(system_prompt, user_prompt)
+                    if gemini_res:
+                        return {"answer": gemini_res, "provider": "gemini"}
+                except Exception as e:
+                    print(f"Gemini call error: {e}. Trying fallback.")
+            elif prov == "groq" and self.groq_api_key:
+                try:
+                    groq_res = await self._call_groq(system_prompt, user_prompt)
+                    if groq_res:
+                        return {"answer": groq_res, "provider": "groq"}
+                except Exception as e:
+                    print(f"Groq call error: {e}. Trying fallback.")
+            elif prov == "openai" and self.openai_api_key:
+                try:
+                    from openai import AsyncOpenAI
+                    client = AsyncOpenAI(api_key=self.openai_api_key)
+                    response = await client.chat.completions.create(
+                        model=self.openai_model,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt}
+                        ],
+                        temperature=0.2
+                    )
+                    answer_text = response.choices[0].message.content
+                    return {"answer": answer_text, "provider": "openai"}
+                except Exception as e:
+                    print(f"OpenAI call error: {e}. Falling back.")
+            elif prov == "ollama" and target_provider == "ollama":
+                try:
+                    ollama_res = await self._call_ollama(system_prompt, user_prompt)
+                    if ollama_res:
+                        return {"answer": ollama_res, "provider": "ollama"}
+                except Exception as e:
+                    print(f"Ollama call error: {type(e).__name__}: {e}.")
 
         # 5. Deterministic fallback synthesis
         synthesis_lines = [

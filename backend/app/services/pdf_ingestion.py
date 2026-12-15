@@ -236,6 +236,10 @@ class PDFIngestionService:
             paper.ingestion_status = "PROCESSING"
             db.commit()
 
+            # Remove prior chunks/sections cleanly so re-saving does not duplicate chunks
+            db.query(PaperSection).filter(PaperSection.paper_id == paper.id).delete()
+            db.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).delete()
+
             # Save sections
             sec_abs = PaperSection(
                 paper_id=paper.id,

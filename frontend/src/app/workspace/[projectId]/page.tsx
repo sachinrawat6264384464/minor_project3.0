@@ -89,6 +89,7 @@ export default function WorkspacePage() {
         })
       });
       setPapers([added, ...papers]);
+      window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId } }));
       alert("Paper saved to workspace collection!");
     } catch (err) {
       alert("Failed to save paper: " + err);
@@ -108,6 +109,7 @@ export default function WorkspacePage() {
       const newPaper = await apiUpload<Paper>("/papers/upload", formData);
       setPapers([newPaper, ...papers]);
       setActiveTab("collection");
+      window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId } }));
       alert("PDF uploaded and queued for indexing!");
     } catch (err: any) {
       alert("PDF upload failed: " + (err?.message || err));

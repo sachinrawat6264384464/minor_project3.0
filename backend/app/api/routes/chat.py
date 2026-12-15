@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.db.session import get_db
 from app.models.user import User
 from app.models.project import Project
+from app.models.paper import Paper
 from app.models.chunk import DocumentChunk
 from app.models.chat import Conversation, Message
 from app.schemas.chat import ChatRequest, MessageResponse, ConversationResponse
@@ -24,6 +25,17 @@ class AssistantQueryRequest(BaseModel):
 
 GREETING_PATTERNS = re.compile(
     r"^(hi+|hii+|hello+|hey+|helo+|namaste|hola|good\s+(morning|afternoon|evening)|thanks?|thank\s+you|ok|okay|help|how\s+to\s+use|what\s+can\s+you\s+do)[!.,?\s]*$",
+    re.IGNORECASE,
+)
+
+WORKSPACE_OVERVIEW_PATTERNS = re.compile(
+    r"(?:what\s+(?:papers?|data|files?|documents?)\s+(?:are|do\s+we\s+have|is)|"
+    r"list\s+(?:all\s+)?(?:my\s+|the\s+)?papers?|"
+    r"which\s+papers?|"
+    r"kons[ae]?\s+paper|kaun\s*s[ae]?\s+paper|"
+    r"apne\s+pass\s+kons|kya\s+data\s+h[ae]i?|"
+    r"usme\s+kya\s+h[ae]i?|isme\s+kya\s+h[ae]i?|"
+    r"workspace\s+(?:summary|overview|contents))",
     re.IGNORECASE,
 )
 
@@ -51,6 +63,27 @@ def _quick_workspace_reply(db: Session, project: Project, message: str) -> Optio
             "• Which datasets and evaluation metrics are reported?\n"
             "• What limitations or future research directions do the authors state?"
         )
+    if WORKSPACE_OVERVIEW_PATTERNS.search(message.strip()):
+        papers = (
+            db.query(Paper)
+            .filter(Paper.project_id == project.id)
+            .order_by(Paper.created_at.desc())
+            .all()
+        )
+        if papers:
+            lines = [f"Your workspace **{project.title}** currently has **{len(papers)}** saved paper(s):\n"]
+            for idx, p in enumerate(papers, 1):
+                meta_parts = [str(p.year)] if p.year else []
+                if p.venue:
+                    meta_parts.append(p.venue)
+                meta_str = f" ({', '.join(meta_parts)})" if meta_parts else ""
+                summary = (p.abstract or "").strip()
+                if not summary and isinstance(p.extracted_findings, dict):
+                    summary = str(p.extracted_findings.get("objective") or "").strip()
+                snippet = f"\n  Summary: {summary[:180]}..." if summary else ""
+                lines.append(f"{idx}. **{p.title}**{meta_str} — Status: `{p.ingestion_status}`{snippet}")
+            lines.append("\nYou can ask specific questions about any of these titles, methods, or findings.")
+            return "\n".join(lines)
     return None
 
 

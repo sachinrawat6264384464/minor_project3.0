@@ -309,6 +309,8 @@ export default function GlobalPapersPage() {
     setStatusMessage(
       `${resp.count || items.length} paper(s) processed and saved to your workspace.`
     );
+    await loadProjects(projectId);
+    window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId } }));
   };
 
   const handleSaveSingle = async (item: any, idx: number) => {
@@ -376,7 +378,13 @@ export default function GlobalPapersPage() {
                 <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Target Workspace</span>
                 <select
                   value={selectedProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedProjectId(nextId);
+                    window.dispatchEvent(
+                      new CustomEvent("researchlens:workspace-updated", { detail: { projectId: nextId } })
+                    );
+                  }}
                   className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
                 >
                   {projects.length === 0 ? (

@@ -169,11 +169,27 @@ class RAGOrchestrator:
 
         # 3. Strategy Routing
         if strategy in ("bm25", "sparse"):
-            return sparse_results[:top_k]
+            if sparse_results:
+                return sparse_results[:top_k]
+            return self._retrieve_fallback(
+                db=db, project_id=project_id, query=query,
+                paper_ids=paper_ids, strategy=strategy, top_k=top_k
+            )
         elif strategy == "dense":
-            return dense_results[:top_k]
+            if dense_results:
+                return dense_results[:top_k]
+            return self._retrieve_fallback(
+                db=db, project_id=project_id, query=query,
+                paper_ids=paper_ids, strategy=strategy, top_k=top_k
+            )
         else:
-            # Hybrid RRF (Default)
+            # Hybrid RRF (Default) — if native pgvector returned 0 rows (e.g. embedding_vec NULL),
+            # fall back to JSON embedding + BM25Okapi so indexed chunks are never silently skipped.
+            if not dense_results:
+                return self._retrieve_fallback(
+                    db=db, project_id=project_id, query=query,
+                    paper_ids=paper_ids, strategy=strategy, top_k=top_k
+                )
             return hybrid_retriever.reciprocal_rank_fusion(
                 dense_results=dense_results,
                 sparse_results=sparse_results,

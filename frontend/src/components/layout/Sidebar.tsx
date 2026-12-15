@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api";
@@ -20,6 +20,35 @@ export default function Sidebar({ projectId }: SidebarProps) {
   const [userName, setUserName] = useState<string>("Researcher");
   const [userRole, setUserRole] = useState<string>("Account");
 
+  const fetchProjects = useCallback(async (preferredId?: string) => {
+    try {
+      const data = await apiRequest<Project[]>("/projects");
+      setProjects(data);
+      const targetId = projectId || preferredId;
+      if (targetId) {
+        const found = data.find((p) => p.id === targetId);
+        if (found) {
+          setActiveProject(found);
+          return;
+        }
+      }
+      if (data.length > 0) {
+        setActiveProject((prev) => {
+          if (prev) {
+            const refreshed = data.find((p) => p.id === prev.id);
+            if (refreshed) return refreshed;
+          }
+          return data[0];
+        });
+      } else {
+        setActiveProject(null);
+      }
+    } catch {
+      setProjects([]);
+      setActiveProject(null);
+    }
+  }, [projectId]);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
@@ -34,25 +63,18 @@ export default function Sidebar({ projectId }: SidebarProps) {
       }
     }
     fetchProjects();
-  }, [projectId]);
+  }, [fetchProjects]);
 
-  const fetchProjects = async () => {
-    try {
-      const data = await apiRequest<Project[]>("/projects");
-      setProjects(data);
-      if (projectId) {
-        const found = data.find((p) => p.id === projectId);
-        if (found) setActiveProject(found);
-      } else if (data.length > 0) {
-        setActiveProject(data[0]);
-      } else {
-        setActiveProject(null);
-      }
-    } catch {
-      setProjects([]);
-      setActiveProject(null);
-    }
-  };
+  useEffect(() => {
+    const handleWorkspaceUpdated = (evt: Event) => {
+      const customEvt = evt as CustomEvent<{ projectId?: string }>;
+      fetchProjects(customEvt?.detail?.projectId);
+    };
+    window.addEventListener("researchlens:workspace-updated", handleWorkspaceUpdated);
+    return () => {
+      window.removeEventListener("researchlens:workspace-updated", handleWorkspaceUpdated);
+    };
+  }, [fetchProjects]);
 
   const handleLogout = () => {
     if (typeof window !== "undefined") {
@@ -100,19 +122,36 @@ export default function Sidebar({ projectId }: SidebarProps) {
 
         {/* Active Project Switcher Dropdown */}
         <div className="relative mb-5 shrink-0">
-          <label className="px-2 text-[10px] font-bold text-royal-400 uppercase tracking-wider block mb-1.5">
-            Active Workspace
-          </label>
+          <div className="px-2 flex items-center justify-between mb-1.5">
+            <label className="text-[10px] font-bold text-royal-400 uppercase tracking-wider">
+              Active Workspace
+            </label>
+            {activeProject && (
+              <span
+                title={`${activeProject.paper_count ?? 0} paper(s) in workspace`}
+                className="px-2 py-0.5 rounded-full bg-royal-600/80 border border-royal-400/40 text-[10px] font-bold text-white"
+              >
+                {activeProject.paper_count ?? 0} {(activeProject.paper_count ?? 0) === 1 ? "paper" : "papers"}
+              </span>
+            )}
+          </div>
           
           <button
             onClick={() => setShowProjectDropdown(!showProjectDropdown)}
             className="w-full px-3 py-2.5 rounded-xl bg-royal-800/80 hover:bg-royal-800 text-left border border-royal-700/60 flex items-center justify-between text-xs text-white transition shadow-sm"
           >
-            <div className="truncate pr-2">
+            <div className="truncate pr-2 min-w-0">
               <p className="font-bold text-white truncate">{activeProject?.title || "No Active Project"}</p>
               <p className="text-[10px] text-royal-300 truncate">{activeProject?.research_topic || "Select or create project"}</p>
             </div>
-            <span className="text-[10px] text-royal-300 flex-shrink-0">{showProjectDropdown ? "▲" : "▼"}</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeProject && (
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-royal-600 text-[10px] font-extrabold text-white inline-flex items-center justify-center">
+                  {activeProject.paper_count ?? 0}
+                </span>
+              )}
+              <span className="text-[10px] text-royal-300">{showProjectDropdown ? "▲" : "▼"}</span>
+            </div>
           </button>
 
           {showProjectDropdown && (
@@ -134,12 +173,17 @@ export default function Sidebar({ projectId }: SidebarProps) {
                       setShowProjectDropdown(false);
                       router.push(`/workspace/${p.id}`);
                     }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition ${
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition flex items-center justify-between gap-2 ${
                       p.id === currentProjId ? "bg-royal-600 text-white font-bold" : "text-slate-300 hover:bg-royal-800"
                     }`}
                   >
-                    <p className="truncate font-semibold">{p.title}</p>
-                    <p className="text-[10px] opacity-75 truncate">{p.research_topic}</p>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{p.title}</p>
+                      <p className="text-[10px] opacity-75 truncate">{p.research_topic}</p>
+                    </div>
+                    <span className="px-1.5 py-0.5 rounded-full bg-black/25 text-[10px] font-bold shrink-0">
+                      {p.paper_count ?? 0}
+                    </span>
                   </button>
                 ))
               )}
@@ -171,22 +215,35 @@ export default function Sidebar({ projectId }: SidebarProps) {
 
           {/* Navigation Section 2: Workspace Tools */}
           <div className="space-y-1">
-            <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Workspace</p>
+            <div className="px-3 flex items-center justify-between mb-2">
+              <p className="text-[10px] font-bold text-royal-400 uppercase tracking-wider">Workspace</p>
+              {activeProject && (
+                <span className="text-[10px] font-bold text-royal-300">
+                  {activeProject.paper_count ?? 0}
+                </span>
+              )}
+            </div>
             {projectNavItems.map((item) => {
               const isActive =
                 pathname === item.href ||
                 (item.href !== "/dashboard" && pathname.startsWith(item.href));
+              const showCount = item.label === "Workspace & PDF Upload" && activeProject;
               return (
                 <Link
                   key={item.label}
                   href={item.href}
-                  className={`block px-3.5 py-2 rounded-xl text-xs font-semibold transition-all truncate ${
+                  className={`flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                     isActive
                       ? "bg-royal-600 text-white shadow-royal"
                       : "text-slate-300 hover:bg-royal-800 hover:text-white"
                   }`}
                 >
-                  {item.label}
+                  <span className="truncate">{item.label}</span>
+                  {showCount && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-royal-900/60 border border-royal-500/30 text-[10px] font-bold text-white shrink-0">
+                      {activeProject.paper_count ?? 0}
+                    </span>
+                  )}
                 </Link>
               );
             })}

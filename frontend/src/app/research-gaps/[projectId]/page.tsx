@@ -75,21 +75,16 @@ export default function ResearchGapPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <Sidebar projectId={projectId} />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
         <main className="p-8 max-w-7xl mx-auto w-full">
           {/* Header Banner */}
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4 pb-6 border-b border-royal-border">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="px-3 py-1 rounded-full bg-royal-100 text-royal-700 font-bold text-xs flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" /> 9-Stage Evidence Matrix Engine
-                </span>
-              </div>
               <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Research Gap Finder & Validation</h1>
               <p className="text-xs text-slate-500 mt-1">{analysis?.summary || "Identify novel research gaps supported by paper evidence."}</p>
             </div>

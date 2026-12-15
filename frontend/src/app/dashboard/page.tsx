@@ -80,10 +80,10 @@ export default function DashboardPage() {
   const totalPapers = projects.reduce((acc, p) => acc + (p.paper_count || 0), 0);
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <Sidebar />
       
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
         <main className="p-8 max-w-7xl mx-auto w-full">
@@ -127,31 +127,22 @@ export default function DashboardPage() {
           {/* Stats Cards Row */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
             <div className="glass-royal-card p-6 rounded-2xl">
-              <div className="flex items-center justify-between mb-3">
+              <div className="mb-3">
                 <span className="text-xs font-semibold text-slate-500 uppercase">Active Projects</span>
-                <div className="w-8 h-8 rounded-lg bg-royal-100 text-royal-700 flex items-center justify-center">
-                  <FolderPlus className="w-4 h-4" />
-                </div>
               </div>
               <p className="text-3xl font-extrabold text-slate-900">{loading ? "—" : projects.length}</p>
             </div>
 
             <div className="glass-royal-card p-6 rounded-2xl">
-              <div className="flex items-center justify-between mb-3">
+              <div className="mb-3">
                 <span className="text-xs font-semibold text-slate-500 uppercase">Total Papers Indexed</span>
-                <div className="w-8 h-8 rounded-lg bg-royal-100 text-royal-700 flex items-center justify-center">
-                  <BookOpen className="w-4 h-4" />
-                </div>
               </div>
               <p className="text-3xl font-extrabold text-slate-900">{loading ? "—" : totalPapers}</p>
             </div>
 
             <div className="glass-royal-card p-6 rounded-2xl">
-              <div className="flex items-center justify-between mb-3">
+              <div className="mb-3">
                 <span className="text-xs font-semibold text-slate-500 uppercase">Account Isolation</span>
-                <div className="w-8 h-8 rounded-lg bg-royal-100 text-royal-700 flex items-center justify-center">
-                  <Sparkles className="w-4 h-4" />
-                </div>
               </div>
               <p className="text-lg font-extrabold text-slate-900">
                 {isUnauthenticated ? "Signed Out" : "Authenticated"}

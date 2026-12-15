@@ -200,9 +200,25 @@ export default function ScholarStudioPage() {
       alert("Please select at least one paper to process into the Vector Database.");
       return;
     }
-    if (!selectedProjectId) {
-      alert("Please select a target project workspace.");
-      return;
+    let targetProjectId = selectedProjectId;
+    if (!targetProjectId) {
+      try {
+        const autoTitle = researchIntent.trim().slice(0, 60) || "Research Workspace";
+        const created = await apiRequest<Project>("/projects", {
+          method: "POST",
+          body: JSON.stringify({
+            title: autoTitle,
+            research_topic: researchIntent.trim() || "General Research",
+            primary_question: "What are the key methods, findings, and research gaps across these papers?",
+          }),
+        });
+        targetProjectId = created.id;
+        setProjects([created]);
+        setSelectedProjectId(created.id);
+      } catch (err: any) {
+        alert("Please sign in or create a project workspace first: " + (err?.message || err));
+        return;
+      }
     }
 
     try {
@@ -215,7 +231,7 @@ export default function ScholarStudioPage() {
       setTimeout(() => setProcessStep(3), 2200); // Step 3: Vector Embeddings & DB indexing
 
       const payload = {
-        project_id: selectedProjectId,
+        project_id: targetProjectId,
         papers: selected.map((p) => ({
           title: p.title,
           doi: p.doi || null,
@@ -250,32 +266,21 @@ export default function ScholarStudioPage() {
   const selectedCount = papers.filter((p) => p.selected).length;
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <Sidebar projectId={selectedProjectId} />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
         <main className="p-8 max-w-7xl mx-auto w-full">
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 pb-6 border-b border-royal-border gap-4">
             <div>
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="px-3 py-1 rounded-full bg-royal-100 text-royal-700 font-bold text-xs flex items-center gap-1.5 shadow-sm">
-                  <Sparkles className="w-3.5 h-3.5 text-royal-600" /> SerpAPI (Google Scholar) + Papers With Code + Scopus (Elsevier)
-                </span>
-                <span className="px-3 py-1 rounded-full bg-purple-50 text-purple-700 font-semibold text-xs flex items-center gap-1 border border-purple-200">
-                  <Code2 className="w-3.5 h-3.5 text-purple-600" /> Code & Repositories
-                </span>
-                <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-xs flex items-center gap-1 border border-emerald-200">
-                  <Database className="w-3.5 h-3.5" /> Vector DB Preprocessing Studio
-                </span>
-              </div>
               <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
                 Scholar Literature Studio & RAG Preprocessor
               </h1>
               <p className="text-sm text-slate-500 mt-1">
-                Search and harvest papers across Google Scholar (SerpAPI), reproducible GitHub repositories from Papers With Code, and 90M+ peer-reviewed works from Elsevier Scopus. Inspect abstracts, verified citation metrics, and batch index them directly into your project's Vector Database.
+                Search papers, select relevant results below, and batch-embed them into your project&apos;s Neon pgvector Database for RAG chat.
               </p>
             </div>
 
@@ -290,7 +295,7 @@ export default function ScholarStudioPage() {
                   className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
                 >
                   {projects.length === 0 ? (
-                    <option value="">No workspace loaded</option>
+                    <option value="">Auto-create workspace on index</option>
                   ) : (
                     projects.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -348,7 +353,7 @@ export default function ScholarStudioPage() {
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
-                      🌟 All Sources (Unified)
+                      All Sources (Unified)
                     </button>
                     <button
                       type="button"
@@ -370,7 +375,7 @@ export default function ScholarStudioPage() {
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
-                      💻 Papers With Code
+                      Papers With Code
                     </button>
                     <button
                       type="button"
@@ -381,7 +386,7 @@ export default function ScholarStudioPage() {
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
-                      📚 Scopus (Elsevier)
+                      Scopus (Elsevier)
                     </button>
                   </div>
 

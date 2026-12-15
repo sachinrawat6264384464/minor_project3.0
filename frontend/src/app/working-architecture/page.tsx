@@ -440,10 +440,10 @@ export default function WorkingArchitecturePage() {
   ];
 
   return (
-    <div className="flex min-h-screen bg-[#070B14] text-slate-100">
+    <div className="flex h-screen overflow-hidden bg-[#070B14] text-slate-100">
       <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
         <main className="p-6 md:p-8 max-w-[1440px] mx-auto w-full">

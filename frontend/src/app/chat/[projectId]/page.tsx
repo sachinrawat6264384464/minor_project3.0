@@ -173,13 +173,13 @@ export default function ResearchChatPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50/75">
+    <div className="flex h-screen overflow-hidden bg-slate-50/75">
       <Sidebar projectId={projectId} />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         <Navbar />
 
-        <div className="flex-1 flex flex-col lg:flex-row h-[calc(100vh-4.25rem)] overflow-hidden">
+        <div className="flex-1 flex flex-col lg:flex-row h-full overflow-hidden">
           {/* Main Chat Interface */}
           <div className="flex-1 flex flex-col justify-between overflow-hidden bg-white/60 backdrop-blur-md">
             {/* Top Workspace Header Bar */}

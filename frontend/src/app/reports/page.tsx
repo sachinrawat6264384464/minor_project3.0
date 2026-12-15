@@ -249,24 +249,16 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
         <main className="p-8 max-w-7xl mx-auto w-full">
           {/* Header Banner */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-6 border-b border-royal-border">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="px-3 py-1 rounded-full bg-royal-100 text-royal-700 font-bold text-xs flex items-center gap-1.5 shadow-sm">
-                  <FileText className="w-3.5 h-3.5" /> Academic Synthesis & Export Hub
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold text-[11px]">
-                  IEEE LaTeX + Overleaf + Audio Podcast
-                </span>
-              </div>
               <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
                 Literature Reports & Publication Exporter
               </h1>

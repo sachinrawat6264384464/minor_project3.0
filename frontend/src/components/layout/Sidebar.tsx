@@ -83,30 +83,47 @@ export default function Sidebar({ projectId }: SidebarProps) {
 
   const mainNavItems = [
     { label: "Dashboard", href: "/dashboard", icon: Layers },
-    { label: "Scholar Studio (SerpAPI)", href: "/scholar-studio", icon: Database },
-    { label: "Thesis Novelty Checker", href: "/novelty-checker", icon: ShieldAlert },
+    { label: "Scholar Studio (Search & Embed)", href: "/scholar-studio", icon: Database },
     { label: "Global Paper Discovery", href: "/papers", icon: Search },
+    { label: "Thesis Novelty Checker", href: "/novelty-checker", icon: ShieldAlert },
     { label: "Working Architecture", href: "/working-architecture", icon: Workflow },
-    { label: "System Architecture", href: "/architecture", icon: Cpu },
     { label: "Compare Papers", href: "/compare", icon: GitCompare },
     { label: "Literature Reports", href: "/reports", icon: FileText },
   ];
 
-  const projectNavItems = currentProjId
-    ? [
-        { label: "Workspace & Papers", href: `/workspace/${currentProjId}`, icon: BookOpen },
-        { label: "Research Chat", href: `/chat/${currentProjId}`, icon: MessageSquare },
-        { label: "Research Gap Finder", href: `/research-gaps/${currentProjId}`, icon: Sparkles },
-        { label: "Novelty Checker (0-100%)", href: `/novelty-checker/${currentProjId}`, icon: ShieldAlert },
-        { label: "Knowledge Graph", href: `/trends/${currentProjId}`, icon: TrendingUp },
-      ]
-    : [];
+  const projectNavItems = [
+    {
+      label: "Workspace & PDF Upload",
+      href: currentProjId ? `/workspace/${currentProjId}` : "/workspace",
+      icon: BookOpen,
+    },
+    {
+      label: "RAG Research Chat",
+      href: currentProjId ? `/chat/${currentProjId}` : "/chat",
+      icon: MessageSquare,
+    },
+    {
+      label: "Research Gap Finder",
+      href: currentProjId ? `/research-gaps/${currentProjId}` : "/dashboard",
+      icon: Sparkles,
+    },
+    {
+      label: "Novelty Checker (0-100%)",
+      href: currentProjId ? `/novelty-checker/${currentProjId}` : "/novelty-checker",
+      icon: ShieldAlert,
+    },
+    {
+      label: "Knowledge Graph",
+      href: currentProjId ? `/trends/${currentProjId}` : "/dashboard",
+      icon: TrendingUp,
+    },
+  ];
 
   return (
-    <aside className="w-64 glass-royal-sidebar min-h-screen p-5 flex flex-col justify-between border-r border-royal-800 shadow-2xl z-30">
-      <div>
+    <aside className="w-64 shrink-0 sticky top-0 h-screen glass-royal-sidebar p-5 flex flex-col justify-between border-r border-royal-800 shadow-2xl z-30 overflow-hidden">
+      <div className="flex flex-col min-h-0 flex-1 overflow-hidden">
         {/* Brand Header */}
-        <Link href="/dashboard" className="flex items-center gap-3 mb-6 px-2 group">
+        <Link href="/dashboard" className="flex items-center gap-3 mb-5 px-2 group shrink-0">
           <div className="w-10 h-10 rounded-xl bg-royal-600 group-hover:bg-royal-500 transition flex items-center justify-center text-white font-bold text-lg shadow-royal">
             AI
           </div>
@@ -117,7 +134,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
         </Link>
 
         {/* Active Project Switcher Dropdown */}
-        <div className="relative mb-6">
+        <div className="relative mb-5 shrink-0">
           <label className="px-2 text-[10px] font-bold text-royal-400 uppercase tracking-wider block mb-1.5">
             Active Workspace
           </label>
@@ -134,7 +151,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
           </button>
 
           {showProjectDropdown && (
-            <div className="absolute top-full left-0 right-0 mt-2 bg-royal-900 border border-royal-700 rounded-xl shadow-2xl p-2 z-50 space-y-1">
+            <div className="absolute top-full left-0 right-0 mt-2 bg-royal-900 border border-royal-700 rounded-xl shadow-2xl p-2 z-50 space-y-1 max-h-60 overflow-y-auto">
               {projects.length === 0 ? (
                 <Link
                   href="/dashboard"
@@ -165,57 +182,59 @@ export default function Sidebar({ projectId }: SidebarProps) {
           )}
         </div>
 
-        {/* Navigation Section 1: Main Platform */}
-        <div className="space-y-1 mb-6">
-          <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Platform</p>
-          {mainNavItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                  isActive
-                    ? "bg-royal-600 text-white shadow-royal"
-                    : "text-slate-300 hover:bg-royal-800 hover:text-white"
-                }`}
-              >
-                <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-royal-400"}`} />
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Navigation Section 2: Workspace Tools */}
-        {projectNavItems.length > 0 && (
+        <div className="flex-1 overflow-y-auto pr-1 space-y-5">
+          {/* Navigation Section 1: Main Platform */}
           <div className="space-y-1">
-            <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Workspace Tools</p>
-            {projectNavItems.map((item) => {
+            <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Platform</p>
+            {mainNavItems.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname.startsWith(item.href);
+              const isActive = pathname === item.href;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                     isActive
                       ? "bg-royal-600 text-white shadow-royal"
                       : "text-slate-300 hover:bg-royal-800 hover:text-white"
                   }`}
                 >
-                  <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-royal-400"}`} />
-                  {item.label}
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-royal-400"}`} />
+                  <span className="truncate">{item.label}</span>
                 </Link>
               );
             })}
           </div>
-        )}
+
+          {/* Navigation Section 2: Workspace & RAG Tools */}
+          <div className="space-y-1">
+            <p className="px-3 text-[10px] font-bold text-royal-400 uppercase tracking-wider mb-2">Workspace & RAG</p>
+            {projectNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                pathname === item.href ||
+                (item.href !== "/dashboard" && pathname.startsWith(item.href));
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className={`flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isActive
+                      ? "bg-royal-600 text-white shadow-royal"
+                      : "text-slate-300 hover:bg-royal-800 hover:text-white"
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-royal-400"}`} />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Footer Section: Settings & User Profile */}
-      <div className="pt-4 border-t border-royal-800/80 space-y-2">
+      <div className="pt-4 border-t border-royal-800/80 space-y-2 shrink-0">
         <Link
           href="/settings"
           className={`flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${

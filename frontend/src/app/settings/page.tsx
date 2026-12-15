@@ -19,21 +19,16 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         <Navbar />
 
         <main className="p-8 max-w-4xl mx-auto w-full">
           {/* Header */}
           <div className="flex items-center justify-between mb-8 pb-6 border-b border-royal-border">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="px-3 py-1 rounded-full bg-royal-100 text-royal-700 font-bold text-xs flex items-center gap-1.5">
-                  <Settings className="w-3.5 h-3.5" /> Platform & Engine Configuration
-                </span>
-              </div>
               <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Settings & RAG Configuration</h1>
               <p className="text-xs text-slate-500 mt-1">Configure vector models, LLM synthesis models, and retrieval candidate budgets.</p>
             </div>

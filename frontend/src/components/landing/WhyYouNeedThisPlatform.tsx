@@ -3,6 +3,7 @@
 import { useRef, useEffect } from "react";
 import Link from "next/link";
 import { motion, useInView } from "framer-motion";
+import ProblemSolutionImpactFlow from "@/components/landing/ProblemSolutionImpactFlow";
 import { 
   Sparkles, 
   ShieldCheck, 
@@ -14,9 +15,7 @@ import {
   FileText, 
   Target,
   Layers,
-  Award,
-  AlertCircle,
-  TrendingUp
+  Award
 } from "lucide-react";
 
 export default function WhyYouNeedThisPlatform() {
@@ -456,85 +455,9 @@ export default function WhyYouNeedThisPlatform() {
         </div>
 
         {/* =========================================================================
-         * CORE MISSION: PROBLEM -> SOLUTION -> IMPACT -> ONE-SENTENCE SUMMARY
+         * CORE MISSION: PROBLEM -> SOLUTION -> IMPACT WAVE FLOW
          * ========================================================================= */}
-        <div className="mb-14 sm:mb-16">
-          <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-10">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/10 border border-white/20 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest text-slate-300 mb-3">
-              <Sparkles className="w-3.5 h-3.5 text-white shrink-0" />
-              PROBLEM • SOLUTION • IMPACT
-            </div>
-            <h3 className="text-xl sm:text-3xl font-black text-white uppercase tracking-tight">
-              From Manual Paper Overload to Verified Research Intelligence
-            </h3>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-5 sm:mb-6">
-            {/* 1. Problem */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.03] border border-rose-500/35 hover:border-rose-400/70 transition-all flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 font-mono font-bold text-[10px] uppercase tracking-wider">
-                    01 // The Problem
-                  </span>
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                </div>
-                <h4 className="text-base sm:text-lg font-extrabold text-white mb-2">
-                  1. Problem
-                </h4>
-                <p className="text-xs sm:text-[13px] text-slate-200 leading-relaxed font-normal">
-                  Researchers waste days manually reading multiple research papers, identifying research methodologies, comparing findings, and extracting information. Existing AI tools can also generate incorrect or unverifiable citations and answers.
-                </p>
-              </div>
-            </div>
-
-            {/* 2. Solution */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.04] border border-white/30 hover:border-white/60 transition-all flex flex-col justify-between shadow-[0_0_25px_rgba(255,255,255,0.06)]">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="px-2.5 py-0.5 rounded-full bg-white text-black font-mono font-extrabold text-[10px] uppercase tracking-wider">
-                    02 // Our Solution
-                  </span>
-                  <Zap className="w-4 h-4 text-white shrink-0" />
-                </div>
-                <h4 className="text-base sm:text-lg font-extrabold text-white mb-2">
-                  2. Solution
-                </h4>
-                <p className="text-xs sm:text-[13px] text-slate-100 leading-relaxed font-normal">
-                  ResearchLens.ai is an AI-powered research intelligence platform that allows users to discover and upload research papers, ask questions using Hybrid RAG, and automatically extract 9 key research dimensions with page-level evidence verification.
-                </p>
-              </div>
-            </div>
-
-            {/* 3. Impact */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.03] border border-emerald-500/35 hover:border-emerald-400/70 transition-all flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-mono font-bold text-[10px] uppercase tracking-wider">
-                    03 // Real Impact
-                  </span>
-                  <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
-                </div>
-                <h4 className="text-base sm:text-lg font-extrabold text-white mb-2">
-                  3. Impact
-                </h4>
-                <p className="text-xs sm:text-[13px] text-slate-200 leading-relaxed font-normal">
-                  We reduce manual literature review effort, provide evidence-grounded answers instead of hallucinated information, and help researchers systematically understand, analyze, and organize academic research papers.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* In One Sentence Banner */}
-          <div className="p-5 sm:p-6 rounded-2xl bg-white text-black border border-white shadow-[0_0_30px_rgba(255,255,255,0.18)] text-center">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-black text-white font-mono font-bold text-[10px] uppercase tracking-widest mb-2">
-              In One Sentence
-            </span>
-            <p className="text-sm sm:text-base md:text-lg font-extrabold tracking-tight leading-snug max-w-4xl mx-auto">
-              We are transforming manual, time-consuming academic research into an automated, structured, and evidence-verified AI research workflow.
-            </p>
-          </div>
-        </div>
+        <ProblemSolutionImpactFlow />
 
         {/* =========================================================================
          * SIDE-BY-SIDE: WITHOUT VS WITH OUR PLATFORM (Enhanced High-Visibility Cards)

@@ -1,5 +1,6 @@
 import fitz  # PyMuPDF
 import hashlib
+import io
 import re
 from typing import List, Dict, Any, Tuple, Optional
 from sqlalchemy.orm import Session
@@ -32,6 +33,93 @@ class PDFIngestionService:
         parsed = section_detector.parse_pdf(pdf_bytes)
         self._last_section_bounds = parsed.get("section_bounds", {})
         return parsed["pages"], parsed["sections_map"]
+
+    def parse_docx_bytes(self, docx_bytes: bytes) -> Dict[str, Any]:
+        """
+        Extract structured paragraphs, headings, and tables from a .docx file into
+        the same page/section format used by PDF ingestion.
+        """
+        from docx import Document
+
+        doc = Document(io.BytesIO(docx_bytes))
+        blocks: List[Tuple[str, Optional[str], str]] = []  # (text, original_heading, normalized_section)
+        current_orig: Optional[str] = None
+        current_norm: str = "Unknown"
+
+        for para in doc.paragraphs:
+            txt = re.sub(r"\s+", " ", (para.text or "").strip())
+            if not txt:
+                continue
+            style_name = (para.style.name if para.style else "") or ""
+            is_heading_style = style_name.lower().startswith("heading") or style_name.lower() in {"title", "subtitle"}
+            norm_candidate = section_detector.normalize_heading(txt) if len(txt) <= 120 else "Unknown"
+            if is_heading_style or (norm_candidate != "Unknown" and len(txt.split()) <= 10):
+                current_orig = txt
+                current_norm = norm_candidate if norm_candidate != "Unknown" else txt[:80]
+                continue
+            blocks.append((txt, current_orig, current_norm))
+
+        for table in doc.tables:
+            row_lines: List[str] = []
+            for row in table.rows:
+                cells = [re.sub(r"\s+", " ", c.text.strip()) for c in row.cells if c.text and c.text.strip()]
+                if cells:
+                    row_lines.append(" | ".join(cells))
+            if row_lines:
+                blocks.append(("\n".join(row_lines), current_orig, current_norm))
+
+        # Fallback if document had only headings and no body paragraphs
+        if not blocks:
+            all_lines = [re.sub(r"\s+", " ", (p.text or "").strip()) for p in doc.paragraphs if (p.text or "").strip()]
+            if all_lines:
+                blocks.append(("\n".join(all_lines), None, "General"))
+
+        # Group into virtual pages (~450 words per page) preserving section provenance
+        pages_data: List[Dict[str, Any]] = []
+        sections_acc: Dict[str, List[str]] = {}
+        section_bounds: Dict[str, Dict[str, int]] = {}
+
+        cur_page_num = 1
+        cur_words = 0
+        cur_segments: List[Dict[str, Any]] = []
+
+        for txt, orig_sec, norm_sec in blocks:
+            w_count = len(txt.split())
+            if cur_words > 0 and cur_words + w_count > 450:
+                pages_data.append({
+                    "page_number": cur_page_num,
+                    "text": "\n".join(s["text"] for s in cur_segments),
+                    "segments": cur_segments,
+                })
+                cur_page_num += 1
+                cur_words = 0
+                cur_segments = []
+
+            cur_segments.append({
+                "text": txt,
+                "original_section": orig_sec,
+                "normalized_section": norm_sec,
+            })
+            cur_words += w_count
+            sections_acc.setdefault(norm_sec, []).append(txt)
+            if norm_sec not in section_bounds:
+                section_bounds[norm_sec] = {"start_page": cur_page_num, "end_page": cur_page_num}
+            else:
+                section_bounds[norm_sec]["end_page"] = cur_page_num
+
+        if cur_segments:
+            pages_data.append({
+                "page_number": cur_page_num,
+                "text": "\n".join(s["text"] for s in cur_segments),
+                "segments": cur_segments,
+            })
+
+        sections_map = {sec: "\n".join(parts) for sec, parts in sections_acc.items()}
+        return {
+            "pages": pages_data,
+            "sections_map": sections_map,
+            "section_bounds": section_bounds,
+        }
 
     def chunk_paper_pages(
         self,
@@ -108,15 +196,38 @@ class PDFIngestionService:
         pdf_bytes: bytes,
         auto_extract: bool = True
     ) -> None:
+        await self.process_and_index_document(
+            db=db,
+            paper=paper,
+            file_bytes=pdf_bytes,
+            file_type="pdf",
+            auto_extract=auto_extract,
+        )
+
+    async def process_and_index_document(
+        self,
+        db: Session,
+        paper: Paper,
+        file_bytes: bytes,
+        file_type: str = "pdf",
+        auto_extract: bool = True,
+    ) -> int:
         """
-        Full ingestion pipeline: Extract -> Section Map -> Chunk -> Embed -> Database Save.
+        Full ingestion pipeline for PDF or DOCX:
+        Extract -> Section Map -> Chunk -> Embed -> Vector Database Save.
+        Returns number of DocumentChunk rows created.
         """
         try:
             paper.ingestion_status = "PROCESSING"
             db.commit()
 
-            # 1. Extract text and sections via layout-aware SectionDetector
-            parsed = section_detector.parse_pdf(pdf_bytes)
+            # 1. Extract text and sections according to document type
+            ftype = (file_type or "pdf").lower().lstrip(".")
+            if ftype == "docx":
+                parsed = self.parse_docx_bytes(file_bytes)
+            else:
+                parsed = section_detector.parse_pdf(file_bytes)
+
             pages_data = parsed["pages"]
             sections_map = parsed["sections_map"]
             section_bounds = parsed.get("section_bounds", {})
@@ -125,7 +236,8 @@ class PDFIngestionService:
             db.query(PaperSection).filter(PaperSection.paper_id == paper.id).delete()
             db.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).delete()
 
-            # Save sections to DB with page spans
+            # Save sections to DB with page spans and track IDs for hierarchical parent_id linking
+            section_ids_by_name: Dict[str, str] = {}
             for sec_name, content in sections_map.items():
                 bounds = section_bounds.get(sec_name, {})
                 sec_obj = PaperSection(
@@ -136,6 +248,8 @@ class PDFIngestionService:
                     content=content[:50000]
                 )
                 db.add(sec_obj)
+                db.flush()
+                section_ids_by_name[sec_name] = sec_obj.id
 
             # 2. Section-aware Chunking
             chunks_data = self.chunk_paper_pages(
@@ -150,6 +264,15 @@ class PDFIngestionService:
 
             for idx, c_info in enumerate(chunks_data):
                 emb = embeddings[idx] if idx < len(embeddings) else []
+                chunk_meta = dict(c_info.get("chunk_metadata") or {})
+                if paper.doi:
+                    chunk_meta["doi"] = paper.doi
+                if paper.landing_page_url or paper.source_url:
+                    chunk_meta["source_url"] = paper.landing_page_url or paper.source_url
+                if paper.metadata_source:
+                    chunk_meta["metadata_source"] = paper.metadata_source
+                if paper.publisher:
+                    chunk_meta["publisher"] = paper.publisher
                 chunk_obj = DocumentChunk(
                     paper_id=c_info["paper_id"],
                     project_id=c_info["project_id"],
@@ -157,8 +280,9 @@ class PDFIngestionService:
                     content=c_info["content"],
                     section_name=c_info["section_name"],
                     page_number=c_info["page_number"],
+                    parent_id=section_ids_by_name.get(c_info["section_name"]),
                     embedding=emb,
-                    chunk_metadata=c_info.get("chunk_metadata", {})
+                    chunk_metadata=chunk_meta
                 )
                 if hasattr(chunk_obj, "embedding_vec") and emb:
                     chunk_obj.embedding_vec = emb
@@ -188,12 +312,21 @@ class PDFIngestionService:
                     # Never mark paper ingestion FAILED if extraction encounters a transient issue
                     print(f"Auto structured extraction note for paper {paper.id}: {ext_exc}")
 
+            try:
+                from app.rag.graph_rag import graph_rag_service
+                graph_rag_service.build_project_graph(db=db, project_id=paper.project_id)
+            except Exception as g_exc:
+                print(f"GraphRAG background update note for paper {paper.id}: {g_exc}")
+
+            return len(chunks_data)
+
         except Exception as e:
             db.rollback()
             paper.ingestion_status = "FAILED"
             paper.error_message = str(e)
             db.commit()
             print(f"Ingestion failed for paper {paper.id}: {e}")
+            return 0
 
     async def process_and_index_paper_background(
         self,
@@ -270,6 +403,18 @@ class PDFIngestionService:
             chunk_texts = [summary_content]
             embeddings = embedding_service.embed_documents(chunk_texts)
             emb0 = embeddings[0] if embeddings else []
+            chunk_meta = {
+                "original_section": "Abstract",
+                "normalized_section": "Abstract",
+            }
+            if paper.doi:
+                chunk_meta["doi"] = paper.doi
+            if paper.landing_page_url or paper.source_url:
+                chunk_meta["source_url"] = paper.landing_page_url or paper.source_url
+            if paper.metadata_source:
+                chunk_meta["metadata_source"] = paper.metadata_source
+            if paper.publisher:
+                chunk_meta["publisher"] = paper.publisher
             chunk_obj = DocumentChunk(
                 paper_id=paper.id,
                 project_id=paper.project_id,
@@ -278,10 +423,7 @@ class PDFIngestionService:
                 section_name="Abstract",
                 page_number=1,
                 embedding=emb0,
-                chunk_metadata={
-                    "original_section": "Abstract",
-                    "normalized_section": "Abstract",
-                }
+                chunk_metadata=chunk_meta
             )
             if hasattr(chunk_obj, "embedding_vec") and emb0:
                 chunk_obj.embedding_vec = emb0

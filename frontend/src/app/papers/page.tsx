@@ -6,7 +6,7 @@ import Navbar from "@/components/layout/Navbar";
 import Link from "next/link";
 import { apiRequest, ApiError } from "@/lib/api";
 import { notifyWorkspaceUpdated } from "@/lib/workspaceSession";
-import { Paper, Project } from "@/types";
+import { Paper, Project, DOIResolvedPaper, DOISaveResponse } from "@/types";
 
 interface ParsedSearch {
   cleanQuery: string;
@@ -87,19 +87,31 @@ interface SourceConnectorOption {
 }
 
 const DEFAULT_SOURCE_OPTIONS: SourceConnectorOption[] = [
-  { id: "all", label: "All Academic Sources", enabled: true, reason: null },
-  { id: "serpapi", label: "Google Scholar", enabled: false, reason: "API Key Required" },
+  { id: "all", label: "All Academic Sources (SerpAPI + DOI)", enabled: true, reason: null },
+  { id: "serpapi", label: "Google Scholar (SerpAPI)", enabled: true, reason: null },
+  { id: "ieee", label: "IEEE Xplore (Crossref DOI)", enabled: true, reason: null },
+  { id: "openalex", label: "OpenAlex", enabled: true, reason: null },
   { id: "paperswithcode", label: "Papers With Code", enabled: true, reason: null },
   { id: "scopus", label: "Scopus", enabled: false, reason: "API Key Required" },
-  { id: "openalex", label: "OpenAlex", enabled: true, reason: null },
   { id: "semanticscholar", label: "Semantic Scholar", enabled: false, reason: "API Key Required" },
   { id: "pubmed", label: "PubMed (NCBI)", enabled: true, reason: null },
 ];
 
+const DOI_INPUT_DETECT_REGEX = /^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?10\.\d{4,9}\/\S+$/i;
+
 export default function GlobalPapersPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [searchMode, setSearchMode] = useState<"topic" | "doi">("topic");
   const [query, setQuery] = useState("");
+  const [doiInput, setDoiInput] = useState("");
+  const [doiResult, setDoiResult] = useState<DOIResolvedPaper | null>(null);
+  const [doiLoading, setDoiLoading] = useState(false);
+  const [doiError, setDoiError] = useState<string | null>(null);
+  const [doiSaving, setDoiSaving] = useState(false);
+  const [doiSaveMessage, setDoiSaveMessage] = useState<string | null>(null);
+  const [showDoiAbstract, setShowDoiAbstract] = useState(true);
+  const [copiedDoi, setCopiedDoi] = useState(false);
   const [source, setSource] = useState("all");
   const [sourceOptions, setSourceOptions] = useState<SourceConnectorOption[]>(DEFAULT_SOURCE_OPTIONS);
   const [limitOption, setLimitOption] = useState<"auto" | "5" | "10" | "15" | "20">("auto");
@@ -231,9 +243,93 @@ export default function GlobalPapersPage() {
     }
   };
 
+  const resolveDoiLookup = async (rawDoiOrUrl: string) => {
+    const trimmed = rawDoiOrUrl.trim();
+    if (!trimmed) {
+      setDoiError("Please enter a DOI (e.g. 10.1109/5.771073) or https://doi.org/... URL.");
+      return;
+    }
+    try {
+      setSearchMode("doi");
+      setDoiInput(trimmed);
+      setDoiLoading(true);
+      setDoiError(null);
+      setDoiSaveMessage(null);
+      setShowDoiAbstract(true);
+      const res = await apiRequest<DOIResolvedPaper>("/doi/resolve", {
+        method: "POST",
+        body: JSON.stringify({ doi_or_url: trimmed }),
+      });
+      setDoiResult(res);
+    } catch (err: any) {
+      setDoiResult(null);
+      if (err instanceof ApiError && err.status === 401) {
+        setDoiError("Authentication required. Please sign in first to verify DOIs.");
+      } else {
+        setDoiError(err?.message || "Failed to resolve DOI metadata.");
+      }
+    } finally {
+      setDoiLoading(false);
+    }
+  };
+
+  const handleDoiSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await resolveDoiLookup(doiInput);
+  };
+
+  const handleCopyDoi = async (doiText: string) => {
+    try {
+      await navigator.clipboard.writeText(doiText);
+      setCopiedDoi(true);
+      setTimeout(() => setCopiedDoi(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleSaveDoiToLibrary = async () => {
+    if (!doiResult) return;
+    try {
+      setDoiSaving(true);
+      setDoiError(null);
+      setDoiSaveMessage(null);
+      const projectId = await ensureProjectId();
+      const encodedDoi = doiResult.doi
+        .split("/")
+        .map((seg) => encodeURIComponent(seg))
+        .join("/");
+      const resp = await apiRequest<DOISaveResponse>(`/doi/${encodedDoi}/save`, {
+        method: "POST",
+        body: JSON.stringify({
+          project_id: projectId,
+          import_pdf: true,
+        }),
+      });
+      setDoiSaveMessage(resp.message);
+      await loadProjects(projectId);
+      await fetchSavedPaperKeys(projectId);
+      notifyWorkspaceUpdated(projectId);
+    } catch (err: any) {
+      if (err instanceof ApiError && err.status === 401) {
+        setDoiError("Please sign in first to save papers into your Research Library.");
+      } else {
+        setDoiError(err?.message || "Failed to save DOI paper to Research Library.");
+      }
+    } finally {
+      setDoiSaving(false);
+    }
+  };
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
+
+    // Auto-route if user pasted a DOI or https://doi.org/... link into the topic search bar
+    if (DOI_INPUT_DETECT_REGEX.test(query.trim())) {
+      await resolveDoiLookup(query.trim());
+      return;
+    }
 
     const parsed = parseSearchQuery(query, limitOption === "auto" ? null : Number(limitOption));
     const fetchLimit = openAccessOnly ? Math.min(30, parsed.effectiveLimit * 3) : parsed.effectiveLimit;
@@ -405,8 +501,342 @@ export default function GlobalPapersPage() {
             </div>
           )}
 
-          {/* Search Bar & Filters Form */}
-          <form onSubmit={handleSearch} className="glass-royal-card p-4 sm:p-6 rounded-2xl mb-6 sm:mb-8 space-y-4">
+          {/* Search Mode Switcher: Topic Search vs DOI Verification */}
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSearchMode("topic")}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+                searchMode === "topic"
+                  ? "bg-royal-gradient text-white border-transparent shadow-royal"
+                  : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+              }`}
+            >
+              Topic Search (SerpAPI &amp; DOI)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSearchMode("doi")}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+                searchMode === "doi"
+                  ? "bg-royal-gradient text-white border-transparent shadow-royal"
+                  : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+              }`}
+            >
+              DOI Search &amp; Verification
+            </button>
+          </div>
+
+          {searchMode === "doi" ? (
+            <div className="space-y-6 mb-8">
+              <form onSubmit={handleDoiSubmit} className="glass-royal-card p-4 sm:p-6 rounded-2xl space-y-4">
+                <div>
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                    DOI-Based Research Paper Discovery &amp; Verification
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Enter a complete DOI or <code className="px-1 py-0.5 rounded bg-slate-100 text-slate-700">https://doi.org/...</code> URL to verify registration via doi.org, Crossref, DataCite, and legal Open Access via Unpaywall.
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
+                  <div className="flex-1 flex items-center gap-2 bg-white border border-slate-300 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl focus-within:border-royal-600 min-w-0">
+                    <input
+                      type="text"
+                      value={doiInput}
+                      onChange={(e) => setDoiInput(e.target.value)}
+                      placeholder="Enter DOI or URL (e.g. 10.1038/nature14539 or https://doi.org/10.1109/...)"
+                      className="w-full min-w-0 bg-transparent border-none outline-none text-base sm:text-sm text-slate-800 placeholder-slate-400 font-medium select-text"
+                    />
+                    {doiInput && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDoiInput("");
+                          setDoiError(null);
+                        }}
+                        className="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 shrink-0"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={doiLoading}
+                    className="w-full sm:w-auto px-5 py-2.5 sm:px-8 sm:py-3 bg-royal-gradient hover:opacity-95 text-white font-bold text-xs sm:text-sm rounded-xl shadow-royal shrink-0 disabled:opacity-60"
+                  >
+                    {doiLoading ? "Verifying DOI..." : "Search & Verify DOI"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                  <span className="font-semibold">Quick verify examples:</span>
+                  {["10.1038/nature14539", "10.1145/3292500.3330919", "10.48550/arXiv.1706.03762"].map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      onClick={() => resolveDoiLookup(sample)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-royal-50 hover:text-royal-700 border border-slate-200 font-mono text-[10px] transition"
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              </form>
+
+              {doiError && (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
+                  {doiError}
+                </div>
+              )}
+
+              {doiSaveMessage && (
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
+                  <span className="font-semibold">{doiSaveMessage}</span>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedProjectId && (
+                      <>
+                        <Link
+                          href={`/workspace/${selectedProjectId}`}
+                          className="px-3.5 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold hover:bg-emerald-100/60"
+                        >
+                          Open Workspace
+                        </Link>
+                        <Link
+                          href={`/chat/${selectedProjectId}`}
+                          className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                        >
+                          Ask in RAG Chat
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {doiLoading && (
+                <div className="glass-royal-card p-6 rounded-2xl text-xs text-slate-600 animate-pulse">
+                  Resolving DOI via doi.org, verifying Crossref/DataCite metadata, and checking legal Open Access via Unpaywall...
+                </div>
+              )}
+
+              {!doiLoading && !doiResult && !doiError && (
+                <div className="glass-royal-card p-8 rounded-2xl text-center">
+                  <p className="text-sm font-bold text-slate-900 mb-1">Verify Any Paper by DOI</p>
+                  <p className="text-xs text-slate-500 max-w-lg mx-auto">
+                    Paste a DOI or <code className="px-1 py-0.5 bg-slate-100 rounded">https://doi.org/...</code> URL above to check its registry status, publisher, retraction status, legal Open Access PDF, and save it directly into your RAG library.
+                  </p>
+                </div>
+              )}
+
+              {doiResult && !doiLoading && (
+                <div className="glass-royal-card p-5 sm:p-6 rounded-2xl space-y-5 border-l-4 border-l-royal-600">
+                  {/* Verification & Open Access Badges */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase ${
+                          doiResult.verification_status === "verified"
+                            ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                            : doiResult.verification_status === "partial"
+                            ? "bg-amber-100 text-amber-800 border border-amber-200"
+                            : "bg-rose-100 text-rose-800 border border-rose-200"
+                        }`}
+                      >
+                        DOI Verification: {doiResult.verification_status}
+                      </span>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                          doiResult.access.is_open_access
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-300"
+                            : "bg-amber-50 text-amber-800 border border-amber-200"
+                        }`}
+                      >
+                        {doiResult.access.is_open_access
+                          ? `Open Access (${doiResult.access.oa_status || "OA"})`
+                          : "Closed / Subscription Access"}
+                      </span>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                          doiResult.retraction_status === "retracted"
+                            ? "bg-rose-100 text-rose-800 border border-rose-300"
+                            : doiResult.retraction_status === "corrected"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        Retraction Status: {doiResult.retraction_status.replace(/_/g, " ")}
+                      </span>
+                    </div>
+
+                    <span className="text-[11px] font-mono text-slate-500">
+                      DOI: {doiResult.doi}
+                    </span>
+                  </div>
+
+                  {/* Title & Authors */}
+                  <div>
+                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug mb-1.5">
+                      {doiResult.title || `DOI Record (${doiResult.doi})`}
+                    </h3>
+                    <p className="text-xs text-slate-600">
+                      <strong>Authors:</strong>{" "}
+                      {doiResult.authors.length > 0 ? doiResult.authors.join(", ") : "Not deposited by publisher"}
+                    </p>
+                  </div>
+
+                  {/* Publisher / Journal Metadata Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Publisher</span>
+                      <span className="font-semibold text-slate-800">{doiResult.publisher || "Not reported"}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Journal / Conference</span>
+                      <span className="font-semibold text-slate-800">{doiResult.journal_name || "Not reported"}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Publication Date / Year</span>
+                      <span className="font-semibold text-slate-800">
+                        {doiResult.publication_date || doiResult.publication_year || "N/A"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Vol / Issue / Pages</span>
+                      <span className="font-semibold text-slate-800">
+                        {[
+                          doiResult.volume ? `Vol. ${doiResult.volume}` : null,
+                          doiResult.issue ? `No. ${doiResult.issue}` : null,
+                          doiResult.page_numbers ? `pp. ${doiResult.page_numbers}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(", ") || "N/A"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">ISSN</span>
+                      <span className="font-semibold text-slate-800">
+                        {doiResult.issn.length > 0 ? doiResult.issn.join(", ") : "N/A"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Citations / References</span>
+                      <span className="font-semibold text-slate-800">
+                        {doiResult.citation_count} citations • {doiResult.references_count} references
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">DOI Registration</span>
+                      <span className="font-semibold text-slate-800">
+                        {doiResult.doi_registered ? "Registered (doi.org)" : "Unconfirmed"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase block">Metadata Sources</span>
+                      <span className="font-semibold text-slate-800 uppercase">{doiResult.metadata_source}</span>
+                    </div>
+                  </div>
+
+                  {/* Abstract Toggle */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowDoiAbstract((v) => !v)}
+                      className="text-xs font-bold text-royal-700 hover:underline mb-2"
+                    >
+                      {showDoiAbstract ? "Hide Abstract" : "View Abstract"}
+                    </button>
+                    {showDoiAbstract && (
+                      <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-700 leading-relaxed">
+                        {doiResult.abstract || "Publisher has not deposited an abstract in Crossref/DataCite for this DOI."}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Legal Access Note + Verification Provenance */}
+                  <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs space-y-2">
+                    <p className="text-slate-800 font-medium">{doiResult.access.legal_access_note}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {doiResult.sources_checked.map((sc) => (
+                        <span
+                          key={sc.source}
+                          className="px-2 py-0.5 rounded bg-white border border-blue-200 text-[10px] font-mono text-slate-700"
+                        >
+                          {sc.source}: {sc.status}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-slate-500">{doiResult.verification_disclaimer}</p>
+                  </div>
+
+                  {/* Direct Paper Access & Save Buttons */}
+                  <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-200">
+                    <button
+                      type="button"
+                      onClick={handleSaveDoiToLibrary}
+                      disabled={doiSaving}
+                      className="px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal disabled:opacity-60"
+                    >
+                      {doiSaving ? "Saving & Indexing..." : "Save to Research Library"}
+                    </button>
+
+                    <a
+                      href={doiResult.access.view_original_paper_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs"
+                    >
+                      View Original Paper (doi.org)
+                    </a>
+
+                    <a
+                      href={doiResult.access.publisher_page_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 rounded-xl bg-royal-50 hover:bg-royal-100 text-royal-700 font-semibold text-xs border border-royal-200"
+                    >
+                      Open Publisher Page
+                    </a>
+
+                    {doiResult.access.can_read_pdf && doiResult.access.pdf_url ? (
+                      <a
+                        href={doiResult.access.pdf_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                      >
+                        Read PDF (Open Access)
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        title="No legal Open Access PDF available from Unpaywall"
+                        className="px-4 py-2 rounded-xl bg-slate-100 text-slate-400 font-semibold text-xs border border-slate-200 cursor-not-allowed"
+                      >
+                        PDF Unavailable (Paywall)
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyDoi(doiResult.doi)}
+                      className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-300"
+                    >
+                      {copiedDoi ? "Copied DOI" : "Copy DOI"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Search Bar & Filters Form */}
+              <form onSubmit={handleSearch} className="glass-royal-card p-4 sm:p-6 rounded-2xl mb-6 sm:mb-8 space-y-4">
             <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
               <div className="flex-1 flex items-center gap-2 bg-white border border-slate-300 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl focus-within:border-royal-600 min-w-0">
                 <input
@@ -580,6 +1010,11 @@ export default function GlobalPapersPage() {
                           {item.source}
                         </span>
                       )}
+                      {item.doi && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          DOI: {item.doi}
+                        </span>
+                      )}
                       {item.is_open_access && (
                         <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                           OPEN ACCESS PDF
@@ -624,21 +1059,32 @@ export default function GlobalPapersPage() {
                       View GitHub Code
                     </a>
                   )}
-                  {item.source_url && (
-                    <a
-                      href={item.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-4 py-2 rounded-xl bg-royal-50 text-royal-700 hover:bg-royal-100 font-semibold text-xs border border-royal-200 text-center"
-                    >
-                      View Source
-                    </a>
-                  )}
+                    {item.doi && (
+                      <button
+                        type="button"
+                        onClick={() => resolveDoiLookup(String(item.doi))}
+                        className="px-4 py-2 rounded-xl bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold text-xs border border-emerald-200 text-center"
+                      >
+                        Verify DOI &amp; PDF
+                      </button>
+                    )}
+                    {item.source_url && (
+                      <a
+                        href={item.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-4 py-2 rounded-xl bg-royal-50 text-royal-700 hover:bg-royal-100 font-semibold text-xs border border-royal-200 text-center"
+                      >
+                        View Source
+                      </a>
+                    )}
+                  </div>
                 </div>
-              </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+            </>
+          )}
         </main>
       </div>
     </div>

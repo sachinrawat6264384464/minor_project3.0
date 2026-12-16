@@ -204,10 +204,14 @@ class LLMService:
         provider_override: Optional[str] = None,
         workspace_papers: Optional[List[str]] = None,
         retrieval_query: Optional[str] = None,
+        compressed_context: Optional[str] = None,
+        evidence_summary: Optional[Dict[str, Any]] = None,
+        query_intent: Optional[str] = None,
+        strict_verification_retry: bool = False,
     ) -> Dict[str, Any]:
         """
         Generate answer grounded strictly in retrieved passages using the active provider
-        (OpenAI, Google Gemini, Groq, or Ollama) with robust fallback.
+        (OpenAI, Google Gemini, Groq, or Ollama) with Layer 6 structured synthesis and fallback.
         """
         lang_profile = self._detect_language_profile(query)
         lang_key = lang_profile.get("lang_key", "english")
@@ -242,10 +246,41 @@ class LLMService:
         target_provider = provider_override or self.provider
         max_passage_chars = 1100 if target_provider == "ollama" else 1600
 
-        context_str = "\n\n".join([
-            f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')} | Paragraph #{p.get('paragraph_number') or ((p.get('chunk_index') or 0) + 1)}]\n{str(p.get('content', ''))[:max_passage_chars]}"
-            for i, p in enumerate(retrieved_passages)
-        ])
+        if compressed_context and compressed_context.strip():
+            context_str = compressed_context
+        else:
+            context_str = "\n\n".join([
+                f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')} | Paragraph #{p.get('paragraph_number') or ((p.get('chunk_index') or 0) + 1)}]\n{str(p.get('content', ''))[:max_passage_chars]}"
+                for i, p in enumerate(retrieved_passages)
+            ])
+
+        has_counter = bool(evidence_summary and evidence_summary.get("counter_evidence_count", 0) > 0)
+        structured_intents = {
+            "single_paper_summary",
+            "multi_paper_comparison",
+            "methodology_comparison",
+            "contradiction_analysis",
+            "research_gap_identification",
+            "multi_hop_reasoning",
+            "research_limitations",
+        }
+        use_structured_sections = (query_intent in structured_intents) or len({
+            p.get("paper_id") for p in retrieved_passages if p.get("paper_id")
+        }) >= 2
+
+        extra_rules: List[str] = []
+        if has_counter or compressed_context or use_structured_sections:
+            extra_rules.append(
+                "6. LAYER 6 STRUCTURED SYNTHESIS: Clearly separate directly supported findings from interpretations or open questions, and explicitly note what is NOT found in the uploaded documents. Never treat an absence of evidence as proof of a research gap."
+            )
+        if use_structured_sections:
+            extra_rules.append(
+                "7. ACADEMIC SECTIONS: When supported by the passages, organize with clear headings: ### Direct Answer, ### Supporting Findings, ### Cross-Paper / Contradictory Evidence (when applicable), ### Limitations & Open Gaps, and ### Conclusion."
+            )
+        if strict_verification_retry:
+            extra_rules.append(
+                f"8. STRICT VERIFICATION MODE: You may ONLY cite [Source 1] through [Source {len(retrieved_passages)}] with exact matching Page numbers from the context. Do NOT mention any number, metric, or percentage unless it appears verbatim in the cited source passage."
+            )
 
         system_prompt = (
             "You are a helpful, rigorous Academic Research Assistant.\n"
@@ -255,6 +290,7 @@ class LLMService:
             f"3. LANGUAGE MIRRORING: Respond strictly in {lang_profile['name']}. Keep technical terms accurate while matching the user's language.\n"
             "4. CLEAN STRUCTURE & FORMATTING: Use clean Markdown headings (### Heading), blank lines between sections, bold key terms, and crisp bullet points.\n"
             "5. PAGE & PARAGRAPH CITATIONS: Support every key point with exact source tags showing Source number, Page, Section, and Paragraph, e.g. [Source 1 — Page 2, Section: Abstract, Paragraph #1]."
+            + ("\n" + "\n".join(extra_rules) if extra_rules else "")
         )
 
         user_prompt = f"User Question: {query}\n\nRetrieved Academic Context:\n{context_str}"

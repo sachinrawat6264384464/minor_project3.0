@@ -1,9 +1,45 @@
+import asyncio
 import httpx
 import re
 import time
 from typing import List, Dict, Any, Optional, Tuple
 import urllib.parse
 from app.core.config import settings
+
+_QUERY_STOPWORDS = {
+    "a", "an", "the", "of", "in", "on", "for", "to", "with", "and", "or", "by", "from",
+    "using", "based", "via", "towards", "about", "paper", "papers", "research", "study",
+    "studies", "article", "articles", "review", "survey", "overview", "analysis",
+}
+
+
+def _extract_topic_terms(query: str) -> List[str]:
+    tokens = re.findall(r"[a-z0-9]{2,}", (query or "").lower())
+    core = [t for t in tokens if t not in _QUERY_STOPWORDS]
+    return core if core else tokens
+
+
+def _compute_topic_relevance(paper: Dict[str, Any], topic_terms: List[str]) -> Tuple[int, int]:
+    if not topic_terms:
+        return 1, 0
+    title = (paper.get("title") or "").lower()
+    abstract = (paper.get("abstract") or "").lower()
+    title_hits = sum(1 for t in topic_terms if t in title)
+    abs_hits = sum(1 for t in topic_terms if t in abstract)
+    return title_hits, abs_hits
+
+
+def _is_ieee_paper(paper: Dict[str, Any]) -> bool:
+    doi = str(paper.get("doi") or "").lower()
+    src = str(paper.get("source") or "").lower()
+    venue = str(paper.get("venue") or "").lower()
+    url = str(paper.get("source_url") or "").lower()
+    return (
+        doi.startswith("10.1109/")
+        or "ieee" in src
+        or "ieee" in venue
+        or "ieeexplore.ieee.org" in url
+    )
 
 
 def parse_search_query(raw_query: str, requested_limit: Optional[int] = None) -> Tuple[str, int]:
@@ -102,13 +138,15 @@ class AcademicDiscoveryService:
         s2_ok = bool((settings.SEMANTIC_SCHOLAR_API_KEY or "").strip())
 
         return [
-            {"id": "all", "label": "All Academic Sources", "enabled": True, "reason": None},
+            {"id": "all", "label": "All Academic Sources (SerpAPI + DOI)", "enabled": True, "reason": None},
             {
                 "id": "serpapi",
-                "label": "Google Scholar",
+                "label": "Google Scholar (SerpAPI)",
                 "enabled": serpapi_ok,
                 "reason": None if serpapi_ok else "API Key Required",
             },
+            {"id": "ieee", "label": "IEEE Xplore (Crossref DOI)", "enabled": True, "reason": None},
+            {"id": "openalex", "label": "OpenAlex", "enabled": True, "reason": None},
             {"id": "paperswithcode", "label": "Papers With Code", "enabled": True, "reason": None},
             {
                 "id": "scopus",
@@ -116,7 +154,6 @@ class AcademicDiscoveryService:
                 "enabled": scopus_ok,
                 "reason": None if scopus_ok else "API Key Required",
             },
-            {"id": "openalex", "label": "OpenAlex", "enabled": True, "reason": None},
             {
                 "id": "semanticscholar",
                 "label": "Semantic Scholar",
@@ -125,6 +162,97 @@ class AcademicDiscoveryService:
             },
             {"id": "pubmed", "label": "PubMed (NCBI)", "enabled": True, "reason": None},
         ]
+
+    async def search_ieee(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
+        """
+        Search official IEEE publications (Crossref member:263, DOI prefix 10.1109).
+        Free, unauthenticated, and maps directly to IEEE Xplore records.
+        """
+        papers: List[Dict[str, Any]] = []
+        rows = max(limit, min(limit * 2, 20))
+        params = {
+            "query": query,
+            "filter": "member:263",
+            "rows": rows,
+            "select": "DOI,title,author,container-title,issued,published,is-referenced-by-count,abstract,URL,link",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get("https://api.crossref.org/works", params=params, headers=self.headers)
+                if resp.status_code != 200:
+                    return []
+                items = resp.json().get("message", {}).get("items", [])
+                for item in items:
+                    raw_titles = item.get("title") or []
+                    title = raw_titles[0].strip() if raw_titles else ""
+                    if not title:
+                        continue
+                    doi = item.get("DOI")
+                    venue_list = item.get("container-title") or []
+                    venue = venue_list[0].strip() if venue_list else "IEEE Publication"
+
+                    year = None
+                    date_parts = (
+                        (item.get("published") or {}).get("date-parts")
+                        or (item.get("issued") or {}).get("date-parts")
+                    )
+                    if date_parts and isinstance(date_parts[0], list) and date_parts[0]:
+                        try:
+                            year = int(date_parts[0][0])
+                        except (TypeError, ValueError):
+                            year = None
+
+                    authors: List[str] = []
+                    for a in item.get("author", []):
+                        full = " ".join(part for part in [a.get("given", ""), a.get("family", "")] if part).strip()
+                        if full:
+                            authors.append(full)
+
+                    raw_abs = item.get("abstract") or ""
+                    clean_abs = re.sub(r"<[^>]+>", " ", raw_abs)
+                    clean_abs = re.sub(r"\s+", " ", clean_abs).strip()
+                    if not clean_abs:
+                        clean_abs = f"Published in {venue} ({year or 'IEEE'}). Official IEEE DOI: {doi or 'N/A'}."
+
+                    arnumber_match = re.search(r"\.(\d{5,})$", str(doi or ""))
+                    source_url = (
+                        f"https://ieeexplore.ieee.org/document/{arnumber_match.group(1)}/"
+                        if arnumber_match
+                        else (item.get("URL") or (f"https://doi.org/{doi}" if doi else None))
+                    )
+
+                    pdf_url = None
+                    for lnk in item.get("link", []) or []:
+                        if str(lnk.get("content-type", "")).lower() == "application/pdf":
+                            pdf_url = lnk.get("URL")
+                            break
+
+                    papers.append({
+                        "title": title,
+                        "doi": doi,
+                        "abstract": clean_abs,
+                        "authors": authors or ["IEEE Authors"],
+                        "year": year,
+                        "venue": venue,
+                        "citation_count": int(item.get("is-referenced-by-count") or 0),
+                        "source_url": source_url,
+                        "pdf_url": pdf_url,
+                        "is_open_access": bool(pdf_url),
+                        "source": "IEEE Xplore",
+                    })
+        except Exception as e:
+            print(f"IEEE Crossref search note: {e}")
+
+        topic_terms = _extract_topic_terms(query)
+        papers.sort(
+            key=lambda p: (
+                _compute_topic_relevance(p, topic_terms)[0],
+                _compute_topic_relevance(p, topic_terms)[1],
+                int(p.get("citation_count") or 0),
+            ),
+            reverse=True,
+        )
+        return papers[:limit]
 
     async def search_serpapi_google_scholar(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Search academic papers from SerpAPI Google Scholar API with fallback support."""
@@ -143,10 +271,11 @@ class AcademicDiscoveryService:
                         self._serpapi_checked_at = time.monotonic()
                         data = resp.json()
                         results = data.get("organic_results", [])
+                        doi_pattern = re.compile(r"(10\.\d{4,9}/[^\s\"<>\]\)]+)", re.IGNORECASE)
                         for item in results:
                             publication_info = item.get("publication_info", {})
                             summary = publication_info.get("summary", "")
-                            
+
                             year = None
                             year_match = re.search(r'\b(19|20)\d{2}\b', summary)
                             if year_match:
@@ -160,10 +289,19 @@ class AcademicDiscoveryService:
                                 if res.get("file_format") == "PDF":
                                     pdf_url = res.get("link")
 
+                            link_str = str(item.get("link") or "")
+                            snippet_str = str(item.get("snippet") or "")
+                            extracted_doi = None
+                            for cand in (link_str, snippet_str, summary):
+                                m = doi_pattern.search(cand)
+                                if m:
+                                    extracted_doi = m.group(1).rstrip(".,;:)")
+                                    break
+
                             papers.append({
                                 "title": item.get("title", "Untitled Paper"),
-                                "doi": None,
-                                "abstract": item.get("snippet") or "Abstract indexed via Google Scholar",
+                                "doi": extracted_doi,
+                                "abstract": snippet_str or "Abstract indexed via Google Scholar",
                                 "authors": authors if authors else ["Academic Research Team"],
                                 "year": year or 2024,
                                 "venue": summary or "Google Scholar Publication",
@@ -174,6 +312,15 @@ class AcademicDiscoveryService:
                                 "source": "Google Scholar (SerpAPI)"
                             })
                         if papers:
+                            await self._enrich_missing_dois_via_crossref(papers[:6])
+                            papers.sort(
+                                key=lambda p: (
+                                    1 if p.get("doi") else 0,
+                                    1 if _is_ieee_paper(p) else 0,
+                                    int(p.get("citation_count") or 0),
+                                ),
+                                reverse=True,
+                            )
                             return papers[:limit]
             except Exception as e:
                 print(f"SerpAPI search note: {e}. Falling back to OpenAlex & curated Scholar index.")
@@ -192,9 +339,12 @@ class AcademicDiscoveryService:
         return []
 
     async def search_openalex(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
-        """Search papers from OpenAlex open API."""
+        """Search peer-reviewed published papers from OpenAlex open API (Elsevier, Springer, ACM, IEEE, etc.)."""
         encoded_query = urllib.parse.quote(query)
-        url = f"https://api.openalex.org/works?search={encoded_query}&per_page={limit}"
+        url = (
+            f"https://api.openalex.org/works?search={encoded_query}"
+            f"&filter=has_doi:true&sort=relevance_score:desc&per_page={limit}"
+        )
         
         papers = []
         try:
@@ -497,14 +647,14 @@ class AcademicDiscoveryService:
 
     async def search_all(self, query: str, limit: int = 15, source: str = "all") -> List[Dict[str, Any]]:
         """
-        Unified multi-source academic paper search:
-        - SerpAPI (Google Scholar)
-        - Papers With Code (with GitHub code repositories)
-        - Scopus (Elsevier peer-reviewed database)
+        Unified multi-source academic paper search prioritizing IEEE Xplore first,
+        followed by peer-reviewed published papers relevant to the user's query.
         """
         clean_query, effective_limit = parse_search_query(query, limit)
 
-        if source in ["serpapi", "google_scholar"]:
+        if source == "ieee":
+            return (await self.search_ieee(clean_query, limit=effective_limit))[:effective_limit]
+        elif source in ["serpapi", "google_scholar"]:
             return (await self.search_serpapi_google_scholar(clean_query, limit=effective_limit))[:effective_limit]
         elif source in ["paperswithcode", "papers_with_code"]:
             return (await self.search_papers_with_code(clean_query, limit=effective_limit))[:effective_limit]
@@ -517,48 +667,122 @@ class AcademicDiscoveryService:
         elif source == "pubmed":
             return (await self.search_pubmed(clean_query, limit=effective_limit))[:effective_limit]
 
-        results = []
-        per_source_limit = max(2, min(effective_limit, (effective_limit + 2) // 3))
-
-        # 1. SerpAPI Google Scholar (only when key is valid/configured)
+        # Hold secondary noisy sources when SerpAPI is active: use SerpAPI + Crossref DOI/IEEE verification
         if await self._is_serpapi_valid():
-            try:
-                serp_results = await self.search_serpapi_google_scholar(clean_query, limit=per_source_limit)
-                results.extend(serp_results)
-            except Exception as e:
-                print(f"SerpAPI search note: {e}")
+            serp_res, ieee_res = await asyncio.gather(
+                self.search_serpapi_google_scholar(clean_query, limit=effective_limit),
+                self.search_ieee(clean_query, limit=max(3, effective_limit // 2)),
+            )
+            combined = [*serp_res, *ieee_res]
+        else:
+            ieee_target = effective_limit
+            other_target = max(5, effective_limit)
 
-        # 2. Papers With Code (Papers with Code repositories)
-        try:
-            pwc_results = await self.search_papers_with_code(clean_query, limit=per_source_limit)
-            results.extend(pwc_results)
-        except Exception as e:
-            print(f"Papers With Code note: {e}")
+            async def _safe_ieee():
+                try:
+                    return await self.search_ieee(clean_query, limit=ieee_target)
+                except Exception as e:
+                    print(f"IEEE search note: {e}")
+                    return []
 
-        # 3. Scopus (only when SCOPUS_API_KEY is configured)
-        if (settings.SCOPUS_API_KEY or "").strip():
-            try:
-                scopus_results = await self.search_scopus(clean_query, limit=per_source_limit)
-                results.extend(scopus_results)
-            except Exception as e:
-                print(f"Scopus search note: {e}")
+            async def _safe_openalex():
+                try:
+                    return await self.search_openalex(clean_query, limit=other_target)
+                except Exception as e:
+                    print(f"OpenAlex search note: {e}")
+                    return []
 
-        # 4. OpenAlex (always-on open scholarly index)
-        if len(results) < effective_limit:
-            try:
-                openalex_results = await self.search_openalex(clean_query, limit=effective_limit - len(results))
-                results.extend(openalex_results)
-            except Exception as e:
-                print(f"OpenAlex fallback note: {e}")
+            async def _safe_pwc():
+                try:
+                    return await self.search_papers_with_code(clean_query, limit=max(2, effective_limit // 2))
+                except Exception as e:
+                    print(f"Papers With Code note: {e}")
+                    return []
 
-        # Deduplicate by DOI or normalized title (never return fabricated dummy papers)
-        deduped = {}
-        for paper in results:
-            key = paper.get("doi") or paper.get("title", "").lower().strip()
+            ieee_res, oa_res, pwc_res = await asyncio.gather(
+                _safe_ieee(),
+                _safe_openalex(),
+                _safe_pwc(),
+            )
+            combined = [*ieee_res, *oa_res, *pwc_res]
+
+        # Combine and deduplicate while prioritizing verified DOIs and IEEE publications
+        topic_terms = _extract_topic_terms(clean_query)
+        deduped: Dict[str, Dict[str, Any]] = {}
+        for paper in combined:
+            title_norm = (paper.get("title") or "").lower().strip()
+            if not title_norm:
+                continue
+            doi_norm = (paper.get("doi") or "").lower().strip()
+            key = doi_norm or title_norm
             if key not in deduped:
                 deduped[key] = paper
 
-        return list(deduped.values())[:effective_limit]
+        candidates = list(deduped.values())
+        if topic_terms:
+            relevant = [
+                p for p in candidates
+                if (_compute_topic_relevance(p, topic_terms)[0] > 0 or _compute_topic_relevance(p, topic_terms)[1] > 0)
+            ]
+            if relevant:
+                candidates = relevant
+
+        # Rank: Verified DOI first -> IEEE Xplore -> title/abstract relevance -> citations
+        candidates.sort(
+            key=lambda p: (
+                1 if p.get("doi") else 0,
+                1 if _is_ieee_paper(p) else 0,
+                _compute_topic_relevance(p, topic_terms)[0],
+                _compute_topic_relevance(p, topic_terms)[1],
+                int(p.get("citation_count") or 0),
+            ),
+            reverse=True,
+        )
+
+        return candidates[:effective_limit]
+
+    async def _enrich_missing_dois_via_crossref(self, papers: List[Dict[str, Any]]) -> None:
+        """Cross-verify SerpAPI paper titles against Crossref to attach official DOIs when available."""
+        targets = [p for p in papers if not p.get("doi") and p.get("title")]
+        if not targets:
+            return
+
+        async def _lookup_one(paper: Dict[str, Any], client: httpx.AsyncClient) -> None:
+            title = str(paper.get("title") or "").strip()
+            q_tokens = set(re.findall(r"[a-z0-9]{3,}", title.lower()))
+            if not q_tokens:
+                return
+            try:
+                resp = await client.get(
+                    "https://api.crossref.org/works",
+                    params={
+                        "query.title": title,
+                        "rows": 1,
+                        "select": "DOI,title,publisher,container-title,is-referenced-by-count",
+                    },
+                    headers=self.headers,
+                )
+                if resp.status_code != 200:
+                    return
+                items = resp.json().get("message", {}).get("items", [])
+                if not items:
+                    return
+                item = items[0]
+                matched_title = (item.get("title") or [""])[0]
+                m_tokens = set(re.findall(r"[a-z0-9]{3,}", matched_title.lower()))
+                overlap = len(q_tokens & m_tokens) / max(1, len(q_tokens))
+                if overlap >= 0.72 and item.get("DOI"):
+                    paper["doi"] = str(item["DOI"]).strip()
+                    if item.get("publisher"):
+                        paper["publisher"] = item["publisher"]
+                    container = item.get("container-title") or []
+                    if container and (not paper.get("venue") or "Google Scholar" in str(paper.get("venue"))):
+                        paper["venue"] = container[0]
+            except Exception:
+                return
+
+        async with httpx.AsyncClient(timeout=4.5) as client:
+            await asyncio.gather(*[_lookup_one(p, client) for p in targets])
 
     def _get_fallback_academic_papers(self, query: str) -> List[Dict[str, Any]]:
         return [

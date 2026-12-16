@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     SEMANTIC_SCHOLAR_API_KEY: Optional[str] = None
     SCOPUS_API_KEY: Optional[str] = None
     PAPERSWITHCODE_API_KEY: Optional[str] = None
+    UNPAYWALL_EMAIL: str = "research-doi@researchlens.ai"
 
     # Models & AI Providers
     AI_PROVIDER: str = "openai"  # "openai" | "gemini" | "groq" | "ollama" | "cloudflare"

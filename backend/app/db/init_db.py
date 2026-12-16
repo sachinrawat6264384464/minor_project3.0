@@ -35,6 +35,21 @@ def init_db(db: Session) -> None:
     except Exception as e:
         print(f"B-tree index migration note: {e}")
 
+    # Ensure DOI metadata & verification columns exist on papers table
+    try:
+        from app.db.migrate_doi_columns import run_doi_columns_migration
+        doi_res = run_doi_columns_migration()
+        print("DOI columns migration synchronized:", doi_res.get("columns_ensured"))
+    except Exception as e:
+        print(f"DOI columns migration note: {e}")
+
+    # Ensure uploaded_files staging table exists
+    try:
+        from app.db.migrate_uploaded_files import run_uploaded_files_migration
+        run_uploaded_files_migration()
+    except Exception as e:
+        print(f"uploaded_files migration note: {e}")
+
     # Safe schema migration for users table in Postgres / Neon
     if not settings.DATABASE_URL.startswith("sqlite"):
         try:

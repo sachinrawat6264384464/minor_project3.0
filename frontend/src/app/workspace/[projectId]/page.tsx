@@ -7,7 +7,13 @@ import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, apiUpload, ApiError } from "@/lib/api";
 import { setActiveWorkspaceId, getDiscoveryStorageKey } from "@/lib/workspaceSession";
-import { Paper, Project } from "@/types";
+import { Paper, Project, UploadedFileItem, SaveUploadsResponse } from "@/types";
+
+function formatFileSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export default function WorkspacePage() {
   const params = useParams();
@@ -15,6 +21,15 @@ export default function WorkspacePage() {
 
   const [project, setProject] = useState<Project | null>(null);
   const [papers, setPapers] = useState<Paper[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
+  const [selectedUploadIds, setSelectedUploadIds] = useState<Record<string, boolean>>({});
+  const [editingUploadId, setEditingUploadId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [savingUploadEdit, setSavingUploadEdit] = useState(false);
+  const [savingToWorkspace, setSavingToWorkspace] = useState(false);
+  const [deletingUploadId, setDeletingUploadId] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
@@ -28,8 +43,18 @@ export default function WorkspacePage() {
       setActiveWorkspaceId(projectId, false);
       fetchProjectData();
       fetchPapers();
+      fetchUploadedFiles();
     }
   }, [projectId]);
+
+  const fetchUploadedFiles = async () => {
+    try {
+      const data = await apiRequest<UploadedFileItem[]>(`/papers/uploads/project/${projectId}`);
+      setUploadedFiles(data);
+    } catch {
+      setUploadedFiles([]);
+    }
+  };
 
   const fetchProjectData = async () => {
     try {
@@ -100,24 +125,107 @@ export default function WorkspacePage() {
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
 
     const formData = new FormData();
     formData.append("project_id", projectId);
-    formData.append("file", file);
+    Array.from(fileList).forEach((f) => formData.append("files", f));
 
     try {
       setUploading(true);
-      const newPaper = await apiUpload<Paper>("/papers/upload", formData);
-      setPapers([newPaper, ...papers]);
-      setActiveTab("collection");
-      window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId } }));
-      alert("PDF uploaded and queued for indexing!");
+      setError(null);
+      setUploadNotice(null);
+      const uploaded = await apiUpload<UploadedFileItem[]>("/papers/uploads", formData);
+      await fetchUploadedFiles();
+      const autoCheck: Record<string, boolean> = { ...selectedUploadIds };
+      uploaded.forEach((u) => {
+        if (u.status !== "SAVED_TO_WORKSPACE") {
+          autoCheck[u.id] = true;
+        }
+      });
+      setSelectedUploadIds(autoCheck);
+      setUploadNotice(
+        `${uploaded.length} file(s) uploaded to your history. Select the files you want and click "Save Selected to Workspace" to index them into the RAG vector database.`
+      );
     } catch (err: any) {
-      alert("PDF upload failed: " + (err?.message || err));
+      setError(err?.message || "Document upload failed.");
     } finally {
       setUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleSaveUploadsToWorkspace = async (idsToSave: string[]) => {
+    if (idsToSave.length === 0) return;
+    try {
+      setSavingToWorkspace(true);
+      setError(null);
+      setUploadNotice(null);
+      const res = await apiRequest<SaveUploadsResponse>("/papers/uploads/save-to-workspace", {
+        method: "POST",
+        body: JSON.stringify({ project_id: projectId, upload_ids: idsToSave }),
+      });
+      await Promise.all([fetchUploadedFiles(), fetchPapers()]);
+      setSelectedUploadIds({});
+      window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId } }));
+      setUploadNotice(
+        `${res.saved_count} file(s) saved to Workspace and indexed into the RAG vector database!`
+      );
+    } catch (err: any) {
+      setError(err?.message || "Failed to index selected files into workspace.");
+    } finally {
+      setSavingToWorkspace(false);
+    }
+  };
+
+  const handleStartEditUpload = (u: UploadedFileItem) => {
+    setEditingUploadId(u.id);
+    setEditTitle(u.title);
+    setEditNotes(u.notes || "");
+  };
+
+  const handleSaveEditUpload = async (uploadId: string) => {
+    if (!editTitle.trim()) return;
+    try {
+      setSavingUploadEdit(true);
+      await apiRequest<UploadedFileItem>(`/papers/uploads/${uploadId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ title: editTitle.trim(), notes: editNotes }),
+      });
+      setEditingUploadId(null);
+      await Promise.all([fetchUploadedFiles(), fetchPapers()]);
+    } catch (err: any) {
+      setError(err?.message || "Failed to update uploaded file metadata.");
+    } finally {
+      setSavingUploadEdit(false);
+    }
+  };
+
+  const handleDeleteUploadedFile = async (u: UploadedFileItem) => {
+    if (
+      !confirm(
+        `Delete "${u.title}" permanently from Upload History, Workspace Collection, and Vector Database?`
+      )
+    ) {
+      return;
+    }
+    try {
+      setDeletingUploadId(u.id);
+      setError(null);
+      await apiRequest(`/papers/uploads/${u.id}`, { method: "DELETE" });
+      setSelectedUploadIds((prev) => {
+        const next = { ...prev };
+        delete next[u.id];
+        return next;
+      });
+      await Promise.all([fetchUploadedFiles(), fetchPapers()]);
+      setActiveWorkspaceId(projectId, true);
+      setUploadNotice(`"${u.title}" deleted cleanly from history and database.`);
+    } catch (err: any) {
+      setError(err?.message || "Failed to delete uploaded file.");
+    } finally {
+      setDeletingUploadId(null);
     }
   };
 
@@ -129,6 +237,7 @@ export default function WorkspacePage() {
       setDeletingId(paper.id);
       await apiRequest(`/papers/${paper.id}`, { method: "DELETE" });
       setPapers((prev) => prev.filter((item) => item.id !== paper.id));
+      await fetchUploadedFiles();
       try {
         sessionStorage.removeItem(getDiscoveryStorageKey(projectId));
       } catch {
@@ -143,10 +252,10 @@ export default function WorkspacePage() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-canvas">
+    <div className="flex h-[100dvh] overflow-hidden bg-canvas">
       <Sidebar projectId={projectId} />
 
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-y-auto">
         <Navbar />
 
         <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
@@ -223,7 +332,7 @@ export default function WorkspacePage() {
                 activeTab === "upload" ? "text-royal-600 border-b-2 border-royal-600" : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              Upload PDF Paper
+              Upload PDF &amp; DOCX ({uploadedFiles.length})
             </button>
           </div>
 
@@ -329,24 +438,250 @@ export default function WorkspacePage() {
             </div>
           )}
 
-          {/* TAB 3: Upload PDF */}
+          {/* TAB 3: Upload PDF & DOCX + Persistent History CRUD */}
           {activeTab === "upload" && (
-            <div className="glass-royal-card p-6 sm:p-12 rounded-3xl text-center max-w-xl mx-auto border-2 border-dashed border-royal-300">
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-2">Upload Academic PDF Paper</h3>
-              <p className="text-xs text-slate-500 mb-6">
-                Automatic section extraction, page tracking, and smart indexing will run automatically.
-              </p>
+            <div className="space-y-6">
+              <div className="glass-royal-card p-6 sm:p-10 rounded-3xl text-center max-w-2xl mx-auto border-2 border-dashed border-royal-300">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-2">
+                  Upload Research Documents (.PDF &amp; .DOCX)
+                </h3>
+                <p className="text-xs text-slate-500 mb-5 max-w-md mx-auto leading-relaxed">
+                  Upload one or multiple PDF / Word (.docx) files into your Upload History first, manage or rename them, and choose which files to save &amp; index into your workspace vector database.
+                </p>
 
-              <label className="inline-block px-6 py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-sm shadow-royal cursor-pointer transition">
-                Choose PDF File
-                <input type="file" accept=".pdf" onChange={handleFileUpload} className="hidden" />
-              </label>
+                <label className="inline-block px-6 py-3 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs sm:text-sm shadow-royal cursor-pointer transition">
+                  {uploading ? "Uploading Files..." : "Choose PDF / DOCX Files"}
+                  <input
+                    type="file"
+                    accept=".pdf,.docx"
+                    multiple
+                    disabled={uploading}
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </label>
 
-              {uploading && (
-                <div className="mt-6 text-xs text-royal-600 font-semibold animate-pulse">
-                  Processing PDF and indexing sections...
+                {uploading && (
+                  <div className="mt-4 text-xs text-royal-600 font-semibold animate-pulse">
+                    Saving files to your Upload History...
+                  </div>
+                )}
+              </div>
+
+              {uploadNotice && (
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
+                  <span className="font-semibold">{uploadNotice}</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("collection")}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold hover:bg-emerald-100/60"
+                    >
+                      View Paper Collection
+                    </button>
+                    <Link
+                      href={`/chat/${projectId}`}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    >
+                      Open Research Chat
+                    </Link>
+                  </div>
                 </div>
               )}
+
+              {/* Persistent Upload History & CRUD Management */}
+              <div className="glass-royal-card p-4 sm:p-6 rounded-2xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                  <div>
+                    <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      Uploaded Files History ({uploadedFiles.length})
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Select uploaded files to store in your Workspace Vector DB (RAG), edit details, or delete permanently from database.
+                    </p>
+                  </div>
+
+                  {uploadedFiles.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allSelected = uploadedFiles.every((u) => selectedUploadIds[u.id]);
+                          if (allSelected) {
+                            setSelectedUploadIds({});
+                          } else {
+                            const next: Record<string, boolean> = {};
+                            uploadedFiles.forEach((u) => {
+                              next[u.id] = true;
+                            });
+                            setSelectedUploadIds(next);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-300"
+                      >
+                        {uploadedFiles.every((u) => selectedUploadIds[u.id]) ? "Unselect All" : "Select All"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={
+                          savingToWorkspace ||
+                          Object.values(selectedUploadIds).filter(Boolean).length === 0
+                        }
+                        onClick={() =>
+                          handleSaveUploadsToWorkspace(
+                            uploadedFiles.filter((u) => selectedUploadIds[u.id]).map((u) => u.id)
+                          )
+                        }
+                        className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm disabled:opacity-50"
+                      >
+                        {savingToWorkspace
+                          ? "Indexing into Vector DB..."
+                          : `Save Selected (${Object.values(selectedUploadIds).filter(Boolean).length}) to Workspace`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {uploadedFiles.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-500">
+                    No files uploaded yet in this workspace. Choose one or more <code className="px-1 py-0.5 bg-slate-100 rounded">.pdf</code> or <code className="px-1 py-0.5 bg-slate-100 rounded">.docx</code> files above to get started.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {uploadedFiles.map((u) => {
+                      const isEditing = editingUploadId === u.id;
+                      const isSaved = u.status === "SAVED_TO_WORKSPACE";
+
+                      return (
+                        <div
+                          key={u.id}
+                          className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                        >
+                          <div className="flex items-start gap-3 flex-1 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(selectedUploadIds[u.id])}
+                              onChange={() =>
+                                setSelectedUploadIds((prev) => ({ ...prev, [u.id]: !prev[u.id] }))
+                              }
+                              className="mt-1 w-4 h-4 rounded border-slate-300 text-royal-600 cursor-pointer shrink-0"
+                            />
+
+                            <div className="flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                                <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-mono font-bold text-[10px] uppercase">
+                                  {u.file_type}
+                                </span>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase ${
+                                    isSaved
+                                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                      : u.status === "FAILED"
+                                      ? "bg-rose-100 text-rose-800 border border-rose-200"
+                                      : "bg-amber-100 text-amber-800 border border-amber-200"
+                                  }`}
+                                >
+                                  {isSaved
+                                    ? `Saved in Workspace (${u.chunks_count} chunks)`
+                                    : u.status === "FAILED"
+                                    ? "Indexing Failed"
+                                    : "Uploaded (Ready to Save)"}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {formatFileSize(u.file_size)}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  • {new Date(u.created_at).toLocaleDateString()}
+                                </span>
+                              </div>
+
+                              {isEditing ? (
+                                <div className="space-y-2 mt-2">
+                                  <input
+                                    type="text"
+                                    value={editTitle}
+                                    onChange={(e) => setEditTitle(e.target.value)}
+                                    placeholder="Document title"
+                                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-base sm:text-xs font-semibold text-slate-900 outline-none focus:border-royal-500"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={editNotes}
+                                    onChange={(e) => setEditNotes(e.target.value)}
+                                    placeholder="Optional notes..."
+                                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-base sm:text-xs text-slate-700 outline-none focus:border-royal-500"
+                                  />
+                                  <div className="flex gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={savingUploadEdit}
+                                      onClick={() => handleSaveEditUpload(u.id)}
+                                      className="px-3 py-1 rounded-lg bg-royal-600 text-white text-xs font-bold hover:bg-royal-700 disabled:opacity-50"
+                                    >
+                                      {savingUploadEdit ? "Saving..." : "Save Changes"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingUploadId(null)}
+                                      className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <p className="text-sm font-bold text-slate-900 truncate">{u.title}</p>
+                                  <p className="text-[11px] font-mono text-slate-500 truncate">{u.filename}</p>
+                                  {u.notes && (
+                                    <p className="text-xs text-slate-600 mt-1">{u.notes}</p>
+                                  )}
+                                  {u.error_message && (
+                                    <p className="text-xs text-rose-700 mt-1">{u.error_message}</p>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={savingToWorkspace}
+                              onClick={() => handleSaveUploadsToWorkspace([u.id])}
+                              className={`px-3.5 py-2 rounded-xl font-bold text-xs transition ${
+                                isSaved
+                                  ? "bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                                  : "bg-royal-600 hover:bg-royal-700 text-white shadow-sm"
+                              } disabled:opacity-50`}
+                            >
+                              {isSaved ? "Re-Index to Vector DB" : "Save to Workspace"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditUpload(u)}
+                              className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-300 transition"
+                            >
+                              Edit
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={deletingUploadId === u.id}
+                              onClick={() => handleDeleteUploadedFile(u)}
+                              className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-200 transition disabled:opacity-50"
+                            >
+                              {deletingUploadId === u.id ? "Deleting..." : "Delete"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </main>

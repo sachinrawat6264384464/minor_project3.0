@@ -46,10 +46,31 @@ class ObjectStorageService:
                 print(f"Error uploading to Neon Object Storage: {e}. Falling back to local storage.")
 
         # Local fallback
+        os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
         local_path = os.path.join(settings.UPLOAD_DIR, filename)
         with open(local_path, "wb") as f:
             f.write(file_bytes)
         return local_path
+
+    def read_file(self, file_path: Optional[str]) -> Optional[bytes]:
+        """Read stored file bytes from Neon Object Storage or local upload directory."""
+        if not file_path:
+            return None
+        client = self._get_client()
+        if client and settings.NEON_OBJECT_STORAGE_BUCKET and file_path.startswith("http"):
+            try:
+                key = file_path.rstrip("/").split("/")[-1]
+                obj = client.get_object(Bucket=settings.NEON_OBJECT_STORAGE_BUCKET, Key=key)
+                return obj["Body"].read()
+            except Exception as e:
+                print(f"Error reading from Neon Object Storage: {e}")
+        try:
+            if os.path.isfile(file_path):
+                with open(file_path, "rb") as f:
+                    return f.read()
+        except Exception as e:
+            print(f"Error reading local file {file_path}: {e}")
+        return None
 
     def delete_file(self, file_path: Optional[str]) -> None:
         """Delete a stored PDF from Neon Object Storage or local upload directory."""

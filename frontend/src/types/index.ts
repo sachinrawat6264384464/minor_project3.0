@@ -26,15 +26,106 @@ export interface Paper {
   abstract?: string;
   authors: string[];
   year?: number;
+  publication_year?: number;
   venue?: string;
+  journal_name?: string;
+  publisher?: string;
   citation_count?: number;
   source_url?: string;
+  landing_page_url?: string;
   pdf_url?: string;
   is_open_access: boolean;
+  open_access_status?: string;
+  verification_status?: string;
+  metadata_source?: string;
+  doi_metadata?: Record<string, any>;
   ingestion_status: 'PENDING' | 'PROCESSING' | 'INDEXED' | 'FAILED';
   error_message?: string;
   extracted_findings?: Record<string, any>;
   created_at: string;
+  updated_at?: string;
+}
+
+export interface DOISourceCheck {
+  source: string;
+  status: string;
+  checked_at: string;
+  detail?: string | null;
+}
+
+export interface DOIAccessInfo {
+  doi_resolver_url: string;
+  view_original_paper_url: string;
+  publisher_page_url: string;
+  pdf_url?: string | null;
+  can_read_pdf: boolean;
+  is_open_access: boolean;
+  open_access_status: string;
+  oa_status?: string | null;
+  host_type?: string | null;
+  license?: string | null;
+  legal_access_note: string;
+}
+
+export interface DOIResolvedPaper {
+  doi: string;
+  doi_url: string;
+  doi_registered: boolean;
+  verification_status: 'verified' | 'partial' | 'unverified' | string;
+  metadata_source: string;
+  title?: string | null;
+  authors: string[];
+  abstract?: string | null;
+  publisher?: string | null;
+  journal_name?: string | null;
+  publication_date?: string | null;
+  publication_year?: number | null;
+  volume?: string | null;
+  issue?: string | null;
+  page_numbers?: string | null;
+  issn: string[];
+  citation_count: number;
+  references_count: number;
+  landing_page_url: string;
+  registration_metadata: Record<string, any>;
+  retraction_status: string;
+  retraction_detail?: string | null;
+  sources_checked: DOISourceCheck[];
+  verified_at: string;
+  verification_disclaimer: string;
+  access: DOIAccessInfo;
+}
+
+export interface DOISaveResponse {
+  paper: Paper;
+  already_exists: boolean;
+  pdf_imported: boolean;
+  chunks_created: number;
+  message: string;
+}
+
+export interface UploadedFileItem {
+  id: string;
+  project_id: string;
+  user_id: string;
+  paper_id?: string | null;
+  filename: string;
+  title: string;
+  notes?: string | null;
+  file_type: string;
+  mime_type?: string | null;
+  file_size: number;
+  status: 'UPLOADED' | 'INDEXING' | 'SAVED_TO_WORKSPACE' | 'FAILED' | string;
+  error_message?: string | null;
+  chunks_count: number;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface SaveUploadsResponse {
+  saved_count: number;
+  papers: Paper[];
+  uploads: UploadedFileItem[];
 }
 
 export interface Citation {

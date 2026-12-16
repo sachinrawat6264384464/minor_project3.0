@@ -21,3 +21,4 @@ class Project(Base):
     conversations = relationship("Conversation", back_populates="project", cascade="all, delete-orphan")
     gap_analyses = relationship("ResearchGapAnalysis", back_populates="project", cascade="all, delete-orphan")
     reports = relationship("Report", back_populates="project", cascade="all, delete-orphan")
+    uploaded_files = relationship("UploadedFile", back_populates="project", cascade="all, delete-orphan")

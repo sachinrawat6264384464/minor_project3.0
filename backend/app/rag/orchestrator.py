@@ -9,7 +9,11 @@ from app.rag.bm25_retriever import bm25_retriever
 from app.rag.hybrid_retriever import hybrid_retriever
 from app.rag.citation_builder import citation_builder
 from app.rag.reranker import reranker
+from app.rag.parent_child import parent_child_retriever
+from app.rag.multi_hop import multi_hop_retriever
+from app.rag.graph_rag import graph_rag_service
 from app.core.config import settings
+
 
 class RAGOrchestrator:
     def retrieve_context(
@@ -20,49 +24,184 @@ class RAGOrchestrator:
         paper_ids: Optional[List[str]] = None,
         strategy: str = "hybrid",
         top_k: int = 5,
-        use_reranker: bool = True
+        use_reranker: bool = True,
+        queries: Optional[List[str]] = None,
+        initial_top_k: Optional[int] = None,
+        rerank_top_n: Optional[int] = None,
+        include_parent_context: bool = False,
+        use_graph: bool = False,
+        max_hops: int = 2,
     ) -> List[Dict[str, Any]]:
         """
-        Orchestrates retrieval across Dense, Sparse, or Hybrid RAG pipelines,
-        followed by Cross-Encoder Relevance Re-Ranking (FR-04).
+        Orchestrates retrieval across Dense, Sparse, Hybrid, Multi-Query, Hierarchical,
+        Multi-Hop, and Knowledge Graph RAG pipelines, followed by Reranking and Parent Enrichment.
         Supports PostgreSQL pgvector HNSW + GIN Full Text Search, with SQLite fallback.
         """
-        candidate_k = max(top_k * 2, 8) if use_reranker else top_k
-        is_postgres = not settings.DATABASE_URL.startswith("sqlite")
+        candidate_k = max(initial_top_k, top_k) if initial_top_k else (max(top_k * 2, 8) if use_reranker else top_k)
+        use_hierarchical = include_parent_context or strategy == "hierarchical"
+        clean_queries = [q.strip() for q in (queries or []) if q and q.strip()]
 
-        if is_postgres:
-            try:
-                candidates = self._retrieve_postgres(
-                    db=db,
-                    project_id=project_id,
-                    query=query,
-                    paper_ids=paper_ids,
-                    strategy=strategy,
-                    top_k=candidate_k
-                )
-            except Exception as e:
-                print(f"PostgreSQL native retrieval note: {e}. Falling back to in-memory retrieval.")
-                candidates = self._retrieve_fallback(
-                    db=db,
-                    project_id=project_id,
-                    query=query,
-                    paper_ids=paper_ids,
-                    strategy=strategy,
-                    top_k=candidate_k
-                )
-        else:
-            candidates = self._retrieve_fallback(
+        if strategy == "multi_hop":
+            query_list = clean_queries if clean_queries else [query]
+            mh_result = multi_hop_retriever.retrieve(
+                db=db,
+                project_id=project_id,
+                query=query,
+                single_query_fn=self._retrieve_single_query,
+                initial_queries=query_list,
+                paper_ids=paper_ids,
+                candidate_k=candidate_k,
+                max_hops=max_hops,
+                use_graph=use_graph,
+            )
+            candidates = mh_result["chunks"]
+        elif strategy == "graph":
+            g_res = graph_rag_service.retrieve_via_graph(
                 db=db,
                 project_id=project_id,
                 query=query,
                 paper_ids=paper_ids,
-                strategy=strategy,
-                top_k=candidate_k
+                max_hops=max_hops,
+                top_k=candidate_k,
+            )
+            g_chunks = g_res.get("chunks") or []
+            h_chunks = self._retrieve_single_query(
+                db=db,
+                project_id=project_id,
+                query=query,
+                paper_ids=paper_ids,
+                strategy="hybrid",
+                candidate_k=candidate_k,
+            )
+            seen_ids = {str(c.get("id")) for c in g_chunks}
+            candidates = list(g_chunks) + [c for c in h_chunks if str(c.get("id")) not in seen_ids]
+        elif strategy == "multi_query" or (len(clean_queries) > 1 and strategy not in ("dense", "bm25", "sparse")):
+            query_list = clean_queries if clean_queries else [query]
+            base_strategy = "hybrid"
+            candidates = self._retrieve_multi_query(
+                db=db,
+                project_id=project_id,
+                queries=query_list,
+                paper_ids=paper_ids,
+                base_strategy=base_strategy,
+                candidate_k=candidate_k,
+            )
+        else:
+            effective_query = clean_queries[0] if clean_queries else query
+            base_strategy = "hybrid" if strategy == "hierarchical" else strategy
+            candidates = self._retrieve_single_query(
+                db=db,
+                project_id=project_id,
+                query=effective_query,
+                paper_ids=paper_ids,
+                strategy=base_strategy,
+                candidate_k=candidate_k,
             )
 
         if use_reranker and candidates:
-            return reranker.rerank(query=query, chunks=candidates, top_k=top_k)
-        return candidates[:top_k]
+            final_chunks = reranker.rerank(
+                query=query,
+                chunks=candidates,
+                top_k=top_k,
+                rerank_top_n=rerank_top_n,
+            )
+        else:
+            final_chunks = candidates[:top_k]
+
+        if use_hierarchical and final_chunks:
+            final_chunks = parent_child_retriever.enrich_with_db_parents(
+                db=db,
+                project_id=project_id,
+                child_chunks=final_chunks,
+            )
+
+        return final_chunks
+
+    def _retrieve_single_query(
+        self,
+        db: Session,
+        project_id: str,
+        query: str,
+        paper_ids: Optional[List[str]] = None,
+        strategy: str = "hybrid",
+        candidate_k: int = 10,
+    ) -> List[Dict[str, Any]]:
+        is_postgres = not settings.DATABASE_URL.startswith("sqlite")
+        if is_postgres:
+            try:
+                return self._retrieve_postgres(
+                    db=db,
+                    project_id=project_id,
+                    query=query,
+                    paper_ids=paper_ids,
+                    strategy=strategy,
+                    top_k=candidate_k,
+                )
+            except Exception as e:
+                print(f"PostgreSQL native retrieval note: {e}. Falling back to in-memory retrieval.")
+        return self._retrieve_fallback(
+            db=db,
+            project_id=project_id,
+            query=query,
+            paper_ids=paper_ids,
+            strategy=strategy,
+            top_k=candidate_k,
+        )
+
+    def _retrieve_multi_query(
+        self,
+        db: Session,
+        project_id: str,
+        queries: List[str],
+        paper_ids: Optional[List[str]] = None,
+        base_strategy: str = "hybrid",
+        candidate_k: int = 16,
+    ) -> List[Dict[str, Any]]:
+        """
+        Executes retrieval across multiple sub-queries and fuses results via Reciprocal Rank Fusion
+        while deduplicating by chunk ID and preserving matched sub-query provenance.
+        """
+        per_query_k = max(4, min(candidate_k, max(6, candidate_k // max(1, len(queries) - 1))))
+        rrf_k = 60
+        rrf_scores: Dict[str, float] = {}
+        chunk_map: Dict[str, Dict[str, Any]] = {}
+        matched_queries_map: Dict[str, List[str]] = {}
+
+        for idx, sub_q in enumerate(queries[:4], start=1):
+            sub_results = self._retrieve_single_query(
+                db=db,
+                project_id=project_id,
+                query=sub_q,
+                paper_ids=paper_ids,
+                strategy=base_strategy,
+                candidate_k=per_query_k,
+            )
+            sq_tag = f"sq{idx}"
+            for rank, ch in enumerate(sub_results):
+                cid = str(ch.get("id"))
+                rrf_scores[cid] = rrf_scores.get(cid, 0.0) + (1.0 / (rrf_k + rank + 1))
+                matched_queries_map.setdefault(cid, []).append(sq_tag)
+                if cid not in chunk_map:
+                    c_copy = ch.copy()
+                    c_copy["matched_sub_query"] = sq_tag
+                    chunk_map[cid] = c_copy
+                else:
+                    # Preserve max dense/sparse signals across sub-queries
+                    existing = chunk_map[cid]
+                    if ch.get("dense_score", 0.0) > existing.get("dense_score", 0.0):
+                        existing["dense_score"] = ch["dense_score"]
+                    if ch.get("sparse_score", 0.0) > existing.get("sparse_score", 0.0):
+                        existing["sparse_score"] = ch["sparse_score"]
+
+        fused: List[Dict[str, Any]] = []
+        for cid, ch in chunk_map.items():
+            ch["multi_query_rrf_score"] = round(rrf_scores[cid], 6)
+            ch["rrf_score"] = max(float(ch.get("rrf_score") or 0.0), round(rrf_scores[cid], 6))
+            ch["matched_sub_queries"] = matched_queries_map[cid]
+            fused.append(ch)
+
+        fused.sort(key=lambda x: x.get("multi_query_rrf_score", 0.0), reverse=True)
+        return fused[:candidate_k]
 
     def _retrieve_postgres(
         self,
@@ -99,7 +238,8 @@ class RAGOrchestrator:
             dense_sql = text(f"""
                 SELECT c.id, c.paper_id, c.content, c.section_name, c.page_number, c.chunk_index,
                        1 - (c.embedding_vec <=> CAST(:qvec AS vector)) as dense_score,
-                       p.title as paper_title, p.doi as paper_doi, p.year as paper_year
+                       p.title as paper_title, p.doi as paper_doi, p.year as paper_year,
+                       c.parent_id
                 FROM document_chunks c
                 LEFT JOIN papers p ON p.id = c.paper_id
                 WHERE c.project_id = :project_id
@@ -115,6 +255,7 @@ class RAGOrchestrator:
                 dense_results.append({
                     "id": str(r[0]),
                     "paper_id": str(r[1]),
+                    "parent_id": str(r[10]) if r[10] else None,
                     "content": r[2] or "",
                     "section_name": r[3] or "General",
                     "page_number": r[4] or 1,
@@ -138,7 +279,8 @@ class RAGOrchestrator:
             sparse_sql = text(f"""
                 SELECT c.id, c.paper_id, c.content, c.section_name, c.page_number, c.chunk_index,
                        ts_rank_cd(c.tsv_content, websearch_to_tsquery('english', :query)) as sparse_score,
-                       p.title as paper_title, p.doi as paper_doi, p.year as paper_year
+                       p.title as paper_title, p.doi as paper_doi, p.year as paper_year,
+                       c.parent_id
                 FROM document_chunks c
                 LEFT JOIN papers p ON p.id = c.paper_id
                 WHERE c.project_id = :project_id
@@ -154,7 +296,8 @@ class RAGOrchestrator:
                 fallback_sparse_sql = text(f"""
                     SELECT c.id, c.paper_id, c.content, c.section_name, c.page_number, c.chunk_index,
                            ts_rank_cd(c.tsv_content, plainto_tsquery('english', :query)) as sparse_score,
-                           p.title as paper_title, p.doi as paper_doi, p.year as paper_year
+                           p.title as paper_title, p.doi as paper_doi, p.year as paper_year,
+                           c.parent_id
                     FROM document_chunks c
                     LEFT JOIN papers p ON p.id = c.paper_id
                     WHERE c.project_id = :project_id
@@ -170,6 +313,7 @@ class RAGOrchestrator:
                 sparse_results.append({
                     "id": str(r[0]),
                     "paper_id": str(r[1]),
+                    "parent_id": str(r[10]) if r[10] else None,
                     "content": r[2] or "",
                     "section_name": r[3] or "General",
                     "page_number": r[4] or 1,
@@ -243,6 +387,8 @@ class RAGOrchestrator:
             chunks_data.append({
                 "id": c.id,
                 "paper_id": c.paper_id,
+                "parent_id": str(c.parent_id) if c.parent_id else None,
+                "chunk_metadata": c.chunk_metadata,
                 "content": c.content,
                 "section_name": c.section_name or "General",
                 "page_number": c.page_number or 1,

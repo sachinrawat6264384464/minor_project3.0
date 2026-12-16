@@ -21,6 +21,14 @@ class Paper(Base):
     pdf_url = Column(String, nullable=True)
     local_file_path = Column(String, nullable=True)
     is_open_access = Column(Boolean, default=False)
+    publisher = Column(String, nullable=True)
+    journal_name = Column(String, nullable=True)
+    publication_year = Column(Integer, nullable=True)
+    landing_page_url = Column(String, nullable=True)
+    open_access_status = Column(String, nullable=True)  # open_access, closed, unknown
+    verification_status = Column(String, nullable=True)  # verified, partial, unverified
+    metadata_source = Column(String, nullable=True)
+    doi_metadata = Column(JSON, nullable=True)
     ingestion_status = Column(String, default="PENDING", index=True)  # PENDING, PROCESSING, INDEXED, FAILED
     error_message = Column(Text, nullable=True)
     file_hash = Column(String, index=True, nullable=True)
@@ -29,6 +37,11 @@ class Paper(Base):
     extracted_findings = Column(JSON, nullable=True)
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
     project = relationship("Project", back_populates="papers")
     sections = relationship("PaperSection", back_populates="paper", cascade="all, delete-orphan")

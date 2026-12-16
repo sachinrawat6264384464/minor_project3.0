@@ -7,6 +7,7 @@ from app.models.chat import Conversation, Message
 from app.models.gap import ResearchGapAnalysis, CandidateGap, GapEvidence
 from app.models.report import Report
 from app.models.graph import GraphEntity, GraphRelationship
+from app.models.uploaded_file import UploadedFile
 
 __all__ = [
     "Base",
@@ -24,4 +25,5 @@ __all__ = [
     "Report",
     "GraphEntity",
     "GraphRelationship",
+    "UploadedFile",
 ]

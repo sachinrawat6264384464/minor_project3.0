@@ -45,20 +45,23 @@ class CrossEncoderReranker:
         query: str,
         chunks: List[Dict[str, Any]],
         top_k: int = 5,
+        rerank_top_n: Optional[int] = None,
         min_score: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         if not chunks:
             return []
 
+        candidates = chunks[:rerank_top_n] if (rerank_top_n and rerank_top_n > 0) else chunks
+
         model = self._get_model()
         if model:
             try:
-                pairs = [[query, c.get("content", "")] for c in chunks]
+                pairs = [[query, c.get("content", "")] for c in candidates]
                 scores = model.predict(pairs)
 
                 reranked = []
                 for idx, score in enumerate(scores):
-                    c = chunks[idx].copy()
+                    c = candidates[idx].copy()
                     c["rerank_score"] = float(score)
                     c["reranker_mode"] = "cross_encoder"
                     reranked.append(c)
@@ -73,13 +76,16 @@ class CrossEncoderReranker:
 
         # Deterministic pairwise relevance fallback
         reranked = []
-        for chunk in chunks:
+        for chunk in candidates:
             c = chunk.copy()
             c["rerank_score"] = self._pairwise_heuristic_score(query, chunk)
             c["reranker_mode"] = "lexical_hybrid_fallback"
             reranked.append(c)
 
         reranked.sort(key=lambda x: x["rerank_score"], reverse=True)
+        if min_score is not None:
+            filtered = [c for c in reranked if c["rerank_score"] >= min_score]
+            reranked = filtered if filtered else reranked[:1]
         return reranked[:top_k]
 
 

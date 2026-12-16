@@ -9,7 +9,18 @@ from app.models.user import User
 from app.models.project import Project
 from app.models.paper import Paper, PaperSection, PaperAnalysis
 from app.models.chunk import DocumentChunk
-from app.schemas.paper import PaperSearchQuery, PaperCreate, PaperResponse, BatchIngestRequest
+from app.models.gap import GapEvidence
+from app.models.uploaded_file import UploadedFile
+from app.schemas.paper import (
+    PaperSearchQuery,
+    PaperCreate,
+    PaperResponse,
+    BatchIngestRequest,
+    UploadedFileResponse,
+    UploadedFileUpdateRequest,
+    SaveUploadsToWorkspaceRequest,
+    SaveUploadsToWorkspaceResponse,
+)
 from app.schemas.extraction import (
     ExtractionTriggerRequest,
     ExtractionTriggerResponse,
@@ -95,11 +106,15 @@ async def batch_process_papers(
                 abstract=item.abstract,
                 authors=item.authors,
                 year=item.year,
+                publication_year=item.year,
                 venue=item.venue,
+                journal_name=item.venue,
                 citation_count=item.citation_count or 0,
                 source_url=item.source_url,
+                landing_page_url=item.source_url,
                 pdf_url=item.pdf_url,
                 is_open_access=item.is_open_access,
+                open_access_status="open_access" if item.is_open_access else "unknown",
                 ingestion_status="INDEXED"
             )
             db.add(paper)
@@ -161,6 +176,8 @@ async def batch_process_papers(
                 chunk_metadata={
                     "original_section": "Abstract",
                     "normalized_section": "Abstract",
+                    "doi": paper.doi,
+                    "source_url": paper.landing_page_url or paper.source_url,
                 },
             )
             if hasattr(chunk_obj, "embedding_vec") and emb0:
@@ -234,6 +251,277 @@ async def add_paper_to_project(
 
     return paper
 
+def _validate_and_detect_upload_type(filename: str, content: bytes) -> str:
+    lower = (filename or "").lower()
+    if lower.endswith(".pdf"):
+        if len(content) < 4 or content[:4] != b"%PDF":
+            raise HTTPException(status_code=400, detail=f"Invalid PDF file content for '{filename}'.")
+        return "pdf"
+    if lower.endswith(".docx"):
+        if len(content) < 4 or content[:2] != b"PK":
+            raise HTTPException(status_code=400, detail=f"Invalid DOCX file content for '{filename}'.")
+        return "docx"
+    if lower.endswith(".doc"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Legacy binary .doc ('{filename}') is not supported directly; please convert to .docx or .pdf.",
+        )
+    raise HTTPException(status_code=400, detail="Only .pdf and .docx files are supported.")
+
+
+@router.post("/uploads", response_model=List[UploadedFileResponse])
+async def stage_uploaded_files(
+    project_id: str = Form(...),
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Upload one or multiple PDF / DOCX files into persistent Upload History (staging).
+    Files are saved safely in DB & storage; RAG indexing runs when the user selects and saves them to workspace.
+    """
+    verify_project_ownership(db, project_id, current_user)
+    from app.services.storage_service import storage_service
+
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    created_records: List[UploadedFile] = []
+
+    for up_file in files:
+        safe_filename = os.path.basename(up_file.filename or "document.pdf")
+        content = await up_file.read()
+        if len(content) > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File '{safe_filename}' exceeds maximum allowed upload size of {settings.MAX_UPLOAD_SIZE_MB} MB.",
+            )
+
+        file_type = _validate_and_detect_upload_type(safe_filename, content)
+        file_hash = pdf_ingestion_service.compute_file_hash(content)
+
+        existing = (
+            db.query(UploadedFile)
+            .filter(
+                UploadedFile.project_id == project_id,
+                UploadedFile.file_hash == file_hash,
+            )
+            .first()
+        )
+        if existing:
+            created_records.append(existing)
+            continue
+
+        file_id = str(uuid.uuid4())
+        saved_filename = f"{file_id}_{safe_filename}"
+        content_type = (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            if file_type == "docx"
+            else "application/pdf"
+        )
+        storage_path = storage_service.upload_file(content, saved_filename, content_type=content_type)
+        base_name = os.path.splitext(safe_filename)[0]
+        clean_title = base_name.replace("_", " ").replace("-", " ").strip().title() or safe_filename
+
+        record = UploadedFile(
+            id=file_id,
+            project_id=project_id,
+            user_id=current_user.id,
+            filename=safe_filename,
+            title=clean_title,
+            file_type=file_type,
+            mime_type=content_type,
+            file_size=len(content),
+            file_hash=file_hash,
+            storage_path=storage_path,
+            status="UPLOADED",
+        )
+        db.add(record)
+        created_records.append(record)
+
+    db.commit()
+    for rec in created_records:
+        db.refresh(rec)
+    return created_records
+
+
+@router.get("/uploads/project/{project_id}", response_model=List[UploadedFileResponse])
+def list_project_uploaded_files(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return full upload history (staged & workspace-saved files) for an owned workspace."""
+    verify_project_ownership(db, project_id, current_user)
+    return (
+        db.query(UploadedFile)
+        .filter(UploadedFile.project_id == project_id)
+        .order_by(UploadedFile.created_at.desc())
+        .all()
+    )
+
+
+@router.patch("/uploads/{upload_id}", response_model=UploadedFileResponse)
+def update_uploaded_file_metadata(
+    upload_id: str,
+    req: UploadedFileUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update title or notes on an uploaded file (and sync to Paper if already saved)."""
+    rec = db.query(UploadedFile).filter(UploadedFile.id == upload_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Uploaded file not found")
+    verify_project_ownership(db, rec.project_id, current_user)
+
+    if req.title is not None and req.title.strip():
+        rec.title = req.title.strip()
+        if rec.paper_id:
+            linked_paper = db.query(Paper).filter(Paper.id == rec.paper_id).first()
+            if linked_paper:
+                linked_paper.title = rec.title
+    if req.notes is not None:
+        rec.notes = req.notes
+
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.post("/uploads/save-to-workspace", response_model=SaveUploadsToWorkspaceResponse)
+async def save_uploaded_files_to_workspace(
+    req: SaveUploadsToWorkspaceRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Save user-selected uploaded files into the Workspace Paper Collection and run the
+    RAG vector pipeline (extract sections -> chunk -> embed -> pgvector DocumentChunk).
+    """
+    verify_project_ownership(db, req.project_id, current_user)
+    if not req.upload_ids:
+        raise HTTPException(status_code=400, detail="Select at least one uploaded file to save.")
+
+    from app.services.storage_service import storage_service
+
+    records = (
+        db.query(UploadedFile)
+        .filter(
+            UploadedFile.project_id == req.project_id,
+            UploadedFile.id.in_(req.upload_ids),
+        )
+        .all()
+    )
+    if not records:
+        raise HTTPException(status_code=404, detail="No matching uploaded files found in this workspace.")
+
+    saved_papers: List[Paper] = []
+    updated_uploads: List[UploadedFile] = []
+
+    for rec in records:
+        file_bytes = storage_service.read_file(rec.storage_path)
+        if not file_bytes:
+            rec.status = "FAILED"
+            rec.error_message = "Stored file content is missing from storage."
+            db.commit()
+            db.refresh(rec)
+            updated_uploads.append(rec)
+            continue
+
+        rec.status = "INDEXING"
+        rec.error_message = None
+        db.commit()
+
+        paper = (
+            db.query(Paper).filter(Paper.id == rec.paper_id).first()
+            if rec.paper_id
+            else db.query(Paper)
+            .filter(Paper.project_id == req.project_id, Paper.file_hash == rec.file_hash)
+            .first()
+        )
+        if not paper:
+            paper = Paper(
+                project_id=req.project_id,
+                title=rec.title,
+                local_file_path=rec.storage_path,
+                file_hash=rec.file_hash,
+                ingestion_status="PROCESSING",
+            )
+            db.add(paper)
+            db.commit()
+            db.refresh(paper)
+        else:
+            paper.title = rec.title
+            paper.local_file_path = rec.storage_path
+            db.commit()
+
+        chunks_created = await pdf_ingestion_service.process_and_index_document(
+            db=db,
+            paper=paper,
+            file_bytes=file_bytes,
+            file_type=rec.file_type,
+            auto_extract=False,
+        )
+        db.refresh(paper)
+
+        rec.paper_id = paper.id
+        rec.chunks_count = chunks_created
+        rec.status = "SAVED_TO_WORKSPACE" if paper.ingestion_status == "INDEXED" else "FAILED"
+        rec.error_message = paper.error_message if paper.ingestion_status == "FAILED" else None
+        db.commit()
+        db.refresh(rec)
+
+        saved_papers.append(paper)
+        updated_uploads.append(rec)
+
+    return SaveUploadsToWorkspaceResponse(
+        saved_count=len([u for u in updated_uploads if u.status == "SAVED_TO_WORKSPACE"]),
+        papers=saved_papers,
+        uploads=updated_uploads,
+    )
+
+
+@router.delete("/uploads/{upload_id}")
+def delete_uploaded_file_permanently(
+    upload_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Permanently delete an uploaded file from Upload History, Workspace Paper Collection,
+    Vector Database (document_chunks), sections, analyses, and storage.
+    """
+    rec = db.query(UploadedFile).filter(UploadedFile.id == upload_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Uploaded file not found")
+    verify_project_ownership(db, rec.project_id, current_user)
+
+    deleted_chunks = 0
+    if rec.paper_id:
+        linked_paper = db.query(Paper).filter(Paper.id == rec.paper_id).first()
+        if linked_paper:
+            db.query(GapEvidence).filter(GapEvidence.paper_id == linked_paper.id).update(
+                {"paper_id": None}, synchronize_session=False
+            )
+            deleted_chunks = db.query(DocumentChunk).filter(DocumentChunk.paper_id == linked_paper.id).delete(
+                synchronize_session=False
+            )
+            db.query(PaperSection).filter(PaperSection.paper_id == linked_paper.id).delete(synchronize_session=False)
+            db.query(PaperAnalysis).filter(PaperAnalysis.paper_id == linked_paper.id).delete(synchronize_session=False)
+            db.delete(linked_paper)
+
+    storage_path = rec.storage_path
+    db.delete(rec)
+    db.commit()
+
+    from app.services.storage_service import storage_service
+    storage_service.delete_file(storage_path)
+
+    return {
+        "status": "deleted",
+        "upload_id": upload_id,
+        "deleted_chunks": deleted_chunks,
+    }
+
+
 @router.post("/upload", response_model=PaperResponse)
 async def upload_pdf_paper(
     project_id: str = Form(...),
@@ -245,9 +533,6 @@ async def upload_pdf_paper(
     verify_project_ownership(db, project_id, current_user)
 
     safe_filename = os.path.basename(file.filename or "document.pdf")
-    if not safe_filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported")
-
     content = await file.read()
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     if len(content) > max_bytes:
@@ -255,8 +540,7 @@ async def upload_pdf_paper(
             status_code=413,
             detail=f"File exceeds maximum allowed upload size of {settings.MAX_UPLOAD_SIZE_MB} MB."
         )
-    if len(content) < 4 or content[:4] != b"%PDF":
-        raise HTTPException(status_code=400, detail="Invalid PDF file content.")
+    file_type = _validate_and_detect_upload_type(safe_filename, content)
 
     file_hash = pdf_ingestion_service.compute_file_hash(content)
 
@@ -273,7 +557,7 @@ async def upload_pdf_paper(
     from app.services.storage_service import storage_service
     file_path = storage_service.upload_file(content, saved_filename)
 
-    clean_title = safe_filename[:-4].replace("_", " ").title()
+    clean_title = os.path.splitext(safe_filename)[0].replace("_", " ").title()
 
     paper = Paper(
         project_id=project_id,
@@ -286,8 +570,10 @@ async def upload_pdf_paper(
     db.commit()
     db.refresh(paper)
 
-    # Run background ingestion with an independent DB session
-    if background_tasks:
+    # Run ingestion directly/background according to document type
+    if file_type == "docx":
+        await pdf_ingestion_service.process_and_index_document(db, paper, content, file_type="docx")
+    elif background_tasks:
         background_tasks.add_task(
             pdf_ingestion_service.process_and_index_paper_background,
             paper_id=paper.id,
@@ -442,16 +728,24 @@ def delete_paper_permanently(
         raise HTTPException(status_code=404, detail="Paper not found")
     verify_project_ownership(db, paper.project_id, current_user)
 
+    db.query(GapEvidence).filter(GapEvidence.paper_id == paper.id).update(
+        {"paper_id": None}, synchronize_session=False
+    )
+    db.query(UploadedFile).filter(UploadedFile.paper_id == paper.id).update(
+        {"paper_id": None, "status": "UPLOADED", "chunks_count": 0}, synchronize_session=False
+    )
     deleted_chunks = db.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).delete(synchronize_session=False)
     deleted_sections = db.query(PaperSection).filter(PaperSection.paper_id == paper.id).delete(synchronize_session=False)
     deleted_analyses = db.query(PaperAnalysis).filter(PaperAnalysis.paper_id == paper.id).delete(synchronize_session=False)
 
     file_path = paper.local_file_path
+    linked_history = db.query(UploadedFile).filter(UploadedFile.storage_path == file_path).first() if file_path else None
     db.delete(paper)
     db.commit()
 
-    from app.services.storage_service import storage_service
-    storage_service.delete_file(file_path)
+    if not linked_history:
+        from app.services.storage_service import storage_service
+        storage_service.delete_file(file_path)
 
     return {
         "status": "deleted",

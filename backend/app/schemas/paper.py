@@ -44,10 +44,19 @@ class BatchIngestRequest(BaseModel):
 class PaperResponse(PaperBase):
     id: str
     project_id: str
+    publisher: Optional[str] = None
+    journal_name: Optional[str] = None
+    publication_year: Optional[int] = None
+    landing_page_url: Optional[str] = None
+    open_access_status: Optional[str] = None
+    verification_status: Optional[str] = None
+    metadata_source: Optional[str] = None
+    doi_metadata: Optional[Dict[str, Any]] = None
     ingestion_status: str
     error_message: Optional[str] = None
     extracted_findings: Optional[Dict[str, Any]] = None
     created_at: datetime
+    updated_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -68,3 +77,40 @@ class PaperComparisonResult(BaseModel):
     results: str
     limitations: str
     future_work: str
+
+
+class UploadedFileResponse(BaseModel):
+    id: str
+    project_id: str
+    user_id: str
+    paper_id: Optional[str] = None
+    filename: str
+    title: str
+    notes: Optional[str] = None
+    file_type: str
+    mime_type: Optional[str] = None
+    file_size: int = 0
+    status: str
+    error_message: Optional[str] = None
+    chunks_count: int = 0
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class UploadedFileUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class SaveUploadsToWorkspaceRequest(BaseModel):
+    project_id: str
+    upload_ids: List[str]
+
+
+class SaveUploadsToWorkspaceResponse(BaseModel):
+    saved_count: int
+    papers: List[PaperResponse]
+    uploads: List[UploadedFileResponse]

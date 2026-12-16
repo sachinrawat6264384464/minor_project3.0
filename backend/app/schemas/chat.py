@@ -25,6 +25,8 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     citations: List[CitationItem] = []
+    verification: Optional[Dict[str, Any]] = None
+    rag_trace: Optional[Dict[str, Any]] = None
     created_at: datetime
 
     class Config:

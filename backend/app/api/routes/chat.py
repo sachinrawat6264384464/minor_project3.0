@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+import asyncio
+from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from typing import List, Optional
@@ -14,6 +15,12 @@ from app.models.chat import Conversation, Message
 from app.schemas.chat import ChatRequest, MessageResponse, ConversationResponse
 from app.rag.orchestrator import rag_orchestrator
 from app.rag.citation_builder import citation_builder
+from app.rag.query_intelligence import query_planner, QueryPlan
+from app.rag.routing import rag_router
+from app.rag.evidence_analyzer import evidence_analyzer
+from app.rag.context_compressor import context_compressor
+from app.rag.answer_verifier import answer_verifier
+from app.rag.pipeline_tracer import RAGPipelineTrace, pipeline_tracer
 from app.services.llm_service import llm_service, VALID_PROVIDERS
 from app.api.routes.auth import get_current_user, verify_project_ownership
 
@@ -117,6 +124,63 @@ def _quick_workspace_reply(db: Session, project: Project, message: str) -> Optio
     return None
 
 
+async def _retrieve_with_query_plan(
+    db: Session,
+    project_id: str,
+    query: str,
+    effective_provider: str,
+    paper_ids: Optional[List[str]] = None,
+    user_strategy: str = "hybrid",
+    base_top_k: int = 5,
+    trace: Optional[RAGPipelineTrace] = None,
+) -> tuple[QueryPlan, List[dict]]:
+    """
+    Phase 1 + Phase 2 + Phase 3 Retrieval Execution Helper:
+    Runs Query Intelligence planning, selects strategy & budgets via RAGRouter,
+    and executes adaptive/multi-query/hierarchical/multi-hop/graph retrieval + reranking.
+    """
+    if trace:
+        trace.start_stage("query_intelligence")
+    plan = await query_planner.plan(
+        query=query,
+        provider_override=effective_provider,
+        paper_ids=paper_ids,
+        base_top_k=base_top_k,
+        user_strategy=user_strategy,
+        use_llm_decomposition=False,
+    )
+    route_cfg = rag_router.select_execution_plan(plan, user_selected_strategy=user_strategy)
+    if trace:
+        trace.end_stage("query_intelligence")
+        trace.metadata["intent"] = plan.intent
+        trace.metadata["complexity"] = plan.complexity
+        trace.metadata["strategy"] = route_cfg["strategy"]
+        trace.metadata["sub_queries"] = list(route_cfg.get("queries") or [])
+        trace.metadata["use_graph"] = bool(route_cfg.get("use_graph", False))
+        trace.metadata["use_hierarchical_parents"] = bool(route_cfg.get("use_hierarchical_parents", False))
+        trace.start_stage("retrieval")
+
+    chunks = await run_in_threadpool(
+        rag_orchestrator.retrieve_context,
+        db=db,
+        project_id=project_id,
+        query=plan.normalized_query or query,
+        paper_ids=paper_ids,
+        strategy=route_cfg["strategy"],
+        top_k=route_cfg["final_top_k"],
+        queries=route_cfg["queries"],
+        initial_top_k=route_cfg["initial_top_k"],
+        rerank_top_n=route_cfg["rerank_top_n"],
+        include_parent_context=route_cfg["use_hierarchical_parents"],
+        use_graph=route_cfg.get("use_graph", False),
+        max_hops=route_cfg.get("max_hops", 2),
+    )
+    if trace:
+        trace.end_stage("retrieval")
+        trace.metadata["retrieved_count"] = len(chunks)
+    return plan, chunks
+
+
 @router.post("/assistant")
 async def assistant_chat(
     data: AssistantQueryRequest,
@@ -165,16 +229,13 @@ async def assistant_chat(
             }
 
         effective_provider = data.provider or llm_service.get_user_provider(current_user.id)
-        search_query = await llm_service.prepare_retrieval_query(
-            data.message, provider_override=effective_provider
-        )
-        chunks = await run_in_threadpool(
-            rag_orchestrator.retrieve_context,
+        _, chunks = await _retrieve_with_query_plan(
             db=db,
             project_id=project.id,
-            query=search_query,
-            strategy="hybrid",
-            top_k=3 if effective_provider == "ollama" else 4,
+            query=data.message,
+            effective_provider=effective_provider,
+            user_strategy="hybrid",
+            base_top_k=3 if effective_provider == "ollama" else 4,
         )
         if chunks and len(chunks) > 0:
             citations = citation_builder.build_citations(chunks)
@@ -246,22 +307,37 @@ async def chat_with_collection(
         db.refresh(assistant_msg)
         return assistant_msg
 
-    # 3. Retrieve Relevant Chunks via RAG Pipeline (with multilingual keyword normalization + threadpool)
+    # 3. Phase 1-3 Query Intelligence + Adaptive RAG Retrieval (with timeout & trace isolation)
+    trace = RAGPipelineTrace(project_id=project.id, query=chat_in.message)
     user_prefs = current_user.preferences if isinstance(current_user.preferences, dict) else {}
     pref_top_k = int(user_prefs.get("top_k", 5) or 5)
     top_k_val = min(pref_top_k, 3) if effective_provider == "ollama" else max(3, min(15, pref_top_k))
-    search_query = await llm_service.prepare_retrieval_query(
-        chat_in.message, provider_override=effective_provider
-    )
-    chunks = await run_in_threadpool(
-        rag_orchestrator.retrieve_context,
-        db=db,
-        project_id=project.id,
-        query=search_query,
-        paper_ids=chat_in.paper_ids,
-        strategy=chat_in.strategy or "hybrid",
-        top_k=top_k_val,
-    )
+    try:
+        plan, chunks = await asyncio.wait_for(
+            _retrieve_with_query_plan(
+                db=db,
+                project_id=project.id,
+                query=chat_in.message,
+                effective_provider=effective_provider,
+                paper_ids=chat_in.paper_ids,
+                user_strategy=chat_in.strategy or "hybrid",
+                base_top_k=top_k_val,
+                trace=trace,
+            ),
+            timeout=45.0,
+        )
+    except asyncio.TimeoutError:
+        trace.record_error("Retrieval stage timed out after 45s", timed_out=True)
+        plan = await query_planner.plan(
+            query=chat_in.message,
+            provider_override=effective_provider,
+            paper_ids=chat_in.paper_ids,
+            base_top_k=top_k_val,
+            user_strategy=chat_in.strategy or "hybrid",
+            use_llm_decomposition=False,
+        )
+        chunks = []
+    search_query = plan.normalized_query
 
     workspace_paper_titles = [
         p.title
@@ -276,6 +352,7 @@ async def chat_with_collection(
             workspace_papers=workspace_paper_titles,
             retrieval_query=search_query,
         )
+        trace_payload = pipeline_tracer.record(trace.finalize())
         assistant_msg = Message(
             conversation_id=conversation.id,
             role="assistant",
@@ -285,30 +362,141 @@ async def chat_with_collection(
         db.add(assistant_msg)
         db.commit()
         db.refresh(assistant_msg)
+        setattr(assistant_msg, "rag_trace", trace_payload)
         return assistant_msg
 
-    # 4. Build Citations Cards
-    citations = citation_builder.build_citations(chunks)
-
-    # 5. Generate Grounded Answer using per-request or per-user LLM provider
-    llm_res = await llm_service.generate_grounded_answer(
+    # 4. Layer 4 Evidence Analysis & Layer 5 Compression
+    trace.start_stage("evidence_analysis")
+    evidence_bundle = await run_in_threadpool(
+        evidence_analyzer.analyze_and_augment,
+        db=db,
+        project_id=project.id,
         query=chat_in.message,
-        retrieved_passages=chunks,
-        provider_override=effective_provider,
-        workspace_papers=workspace_paper_titles,
-        retrieval_query=search_query,
+        chunks=chunks,
+        intent=plan.intent,
+        needs_counter_evidence=plan.retrieval_budget.needs_counter_evidence,
+        paper_ids=chat_in.paper_ids,
+        retrieve_fn=rag_orchestrator.retrieve_context,
+    )
+    trace.end_stage("evidence_analysis")
+
+    trace.start_stage("context_compression")
+    prepared_ctx = context_compressor.prepare_context(
+        query=chat_in.message,
+        chunks=evidence_bundle["chunks"],
+        evidence_bundle=evidence_bundle,
+        provider=effective_provider,
+    )
+    trace.end_stage("context_compression")
+    comp_stats = prepared_ctx.get("stats") or {}
+    trace.metadata["deduped_count"] = comp_stats.get("deduped_count", 0)
+    trace.metadata["selected_count"] = comp_stats.get("selected_count", 0)
+    trace.metadata["estimated_tokens"] = comp_stats.get("estimated_tokens", 0)
+    trace.metadata["token_budget"] = comp_stats.get("token_budget", 0)
+    trace.metadata["papers_represented"] = comp_stats.get("papers_represented", 0)
+
+    selected_chunks = prepared_ctx["selected_chunks"] or chunks
+
+    # Build strict citation cards synced 1-to-1 with [Source N] in compressed_context
+    citations = citation_builder.build_citations(selected_chunks)
+
+    # 5. Layer 6 Grounded Synthesis using per-request or per-user LLM provider (bounded timeout)
+    trace.start_stage("llm_synthesis")
+    try:
+        llm_res = await asyncio.wait_for(
+            llm_service.generate_grounded_answer(
+                query=chat_in.message,
+                retrieved_passages=selected_chunks,
+                provider_override=effective_provider,
+                workspace_papers=workspace_paper_titles,
+                retrieval_query=search_query,
+                compressed_context=prepared_ctx["compressed_context"],
+                evidence_summary=evidence_bundle["summary"],
+                query_intent=plan.intent,
+            ),
+            timeout=60.0,
+        )
+    except asyncio.TimeoutError:
+        trace.record_error("LLM synthesis timed out after 60s", timed_out=True)
+        llm_res = {
+            "answer": (
+                "The LLM synthesis step timed out while processing your request. "
+                "Please review the retrieved source cards below or retry with a more focused query."
+            ),
+            "provider": effective_provider,
+            "insufficient_evidence": False,
+        }
+    trace.end_stage("llm_synthesis")
+
+    # 6. Layer 7 Answer & Citation Verification (bounded max-1 retry on critical citation/numeric issues)
+    trace.start_stage("answer_verification")
+    verification_report = answer_verifier.verify_answer(
+        answer=llm_res["answer"],
+        query=chat_in.message,
+        selected_chunks=selected_chunks,
+        insufficient_evidence=bool(llm_res.get("insufficient_evidence")),
+    )
+    if (
+        verification_report.get("needs_retry")
+        and not llm_res.get("insufficient_evidence")
+        and not trace.metadata.get("timed_out")
+        and llm_res.get("provider") != "mock"
+    ):
+        trace.metadata["retried"] = True
+        try:
+            retry_res = await asyncio.wait_for(
+                llm_service.generate_grounded_answer(
+                    query=chat_in.message,
+                    retrieved_passages=selected_chunks,
+                    provider_override=effective_provider,
+                    workspace_papers=workspace_paper_titles,
+                    retrieval_query=search_query,
+                    compressed_context=prepared_ctx["compressed_context"],
+                    evidence_summary=evidence_bundle["summary"],
+                    query_intent=plan.intent,
+                    strict_verification_retry=True,
+                ),
+                timeout=45.0,
+            )
+            retry_report = answer_verifier.verify_answer(
+                answer=retry_res["answer"],
+                query=chat_in.message,
+                selected_chunks=selected_chunks,
+                insufficient_evidence=bool(retry_res.get("insufficient_evidence")),
+            )
+            if retry_report["faithfulness_score"] >= verification_report["faithfulness_score"]:
+                llm_res = retry_res
+                verification_report = retry_report
+        except asyncio.TimeoutError:
+            trace.record_error("Verification retry timed out after 45s", timed_out=True)
+
+    trace.end_stage("answer_verification")
+    trace.metadata["faithfulness_score"] = verification_report.get("faithfulness_score")
+    trace.metadata["verification_passed"] = verification_report.get("passed")
+    trace_payload = pipeline_tracer.record(trace.finalize())
+
+    final_answer = (
+        llm_res["answer"]
+        if llm_res.get("insufficient_evidence")
+        else answer_verifier.sanitize_answer(
+            answer=llm_res["answer"],
+            verification_report=verification_report,
+            selected_chunks=selected_chunks,
+        )
     )
 
-    # 5. Save Assistant Message
+    # 7. Save Assistant Message
     assistant_msg = Message(
         conversation_id=conversation.id,
         role="assistant",
-        content=llm_res["answer"],
+        content=final_answer,
         citations=[] if llm_res.get("insufficient_evidence") else citations
     )
     db.add(assistant_msg)
     db.commit()
     db.refresh(assistant_msg)
+    setattr(assistant_msg, "verification", verification_report)
+    setattr(assistant_msg, "rag_trace", trace_payload)
 
     return assistant_msg
 
@@ -336,6 +524,21 @@ def switch_llm_provider(
         "active_provider": new_provider,
         "message": f"Active AI provider switched to {new_provider.upper()} for your session"
     }
+
+@router.get("/project/{project_id}/traces")
+def get_project_rag_traces(
+    project_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return recent 7-layer RAG execution traces strictly for the owned project."""
+    project = verify_project_ownership(db, project_id, current_user)
+    return {
+        "project_id": project.id,
+        "traces": pipeline_tracer.get_project_traces(project.id, limit=limit),
+    }
+
 
 @router.get("/project/{project_id}/history")
 def get_project_chat_history(

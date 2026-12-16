@@ -139,27 +139,32 @@ export default function ResearchStudioOrbit360() {
   };
 
   const activeModule = ORBIT_MODULES.find((m) => m.id === activeId) || ORBIT_MODULES[0];
-  const isCompact = stageWidth < 640;
-  const radiusX = isCompact ? Math.max(125, stageWidth * 0.34) : Math.min(410, stageWidth * 0.38);
-  const radiusY = isCompact ? 115 : 185;
+  const isMobile = stageWidth < 640;
+  const isTablet = stageWidth >= 640 && stageWidth < 900;
+  const radiusX = isMobile
+    ? Math.max(108, Math.min(148, stageWidth * 0.34))
+    : isTablet
+    ? Math.max(220, stageWidth * 0.35)
+    : Math.min(410, stageWidth * 0.37);
+  const radiusY = isMobile ? 132 : isTablet ? 165 : 190;
 
   return (
     <section
       id="studio-orbit-360"
-      className="relative py-16 sm:py-24 px-4 sm:px-6 md:px-12 overflow-hidden bg-transparent text-white"
+      className="relative py-12 sm:py-24 px-3 sm:px-6 md:px-12 overflow-hidden bg-transparent text-white"
     >
       <div className="max-w-7xl mx-auto">
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-sky-500/10 border border-sky-400/35 text-sky-300 text-[11px] font-mono font-bold uppercase tracking-widest mb-4">
+        <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-400/35 text-sky-300 text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-widest mb-3 sm:mb-4">
             <Sparkles className="w-3.5 h-3.5" />
             360° ResearchLens Studio Ecosystem
           </div>
-          <h2 className="text-2xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white mb-3">
+          <h2 className="text-xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white mb-2.5 sm:mb-3">
             ONE AI CORE. EVERY RESEARCH TOOL IN 360° ORBIT.
           </h2>
           <p className="text-xs sm:text-sm md:text-base text-slate-300 leading-relaxed">
-            Watch every module of ResearchLens.ai revolve around our Hybrid RAG &amp; Neon pgvector Core — click or drag any window to inspect live capabilities.
+            Watch every module of ResearchLens.ai revolve around our glowing AI Cloud Core — click or drag any window to inspect live capabilities.
           </p>
         </div>
 
@@ -174,86 +179,57 @@ export default function ResearchStudioOrbit360() {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          className="relative mx-auto h-[540px] sm:h-[650px] md:h-[680px] w-full max-w-6xl select-none cursor-grab active:cursor-grabbing flex items-center justify-center rounded-3xl border border-white/10 bg-black/75 shadow-[0_0_80px_rgba(14,165,233,0.12)] overflow-hidden"
+          className="relative mx-auto h-[440px] sm:h-[580px] md:h-[640px] w-full max-w-6xl select-none cursor-grab active:cursor-grabbing flex items-center justify-center rounded-3xl border border-white/10 bg-black/80 shadow-[0_0_80px_rgba(14,165,233,0.12)] overflow-hidden"
           style={{ perspective: "1400px" }}
         >
           {/* Subtle Orbital Track Rings */}
           <div
-            className="pointer-events-none absolute rounded-full border border-sky-400/20"
+            className="pointer-events-none absolute rounded-full border border-sky-400/15 -translate-y-4"
             style={{
-              width: `${radiusX * 2.05}px`,
-              height: `${radiusY * 2.05}px`,
-              transform: "rotateX(12deg)",
+              width: `${radiusX * 2.02}px`,
+              height: `${radiusY * 2.02}px`,
             }}
           />
           <div
-            className="pointer-events-none absolute rounded-full border border-dashed border-cyan-300/15 animate-spin"
+            className="pointer-events-none absolute rounded-full border border-dashed border-cyan-300/15 animate-spin -translate-y-4"
             style={{
-              width: `${radiusX * 1.45}px`,
-              height: `${radiusY * 1.5}px`,
+              width: `${radiusX * 1.4}px`,
+              height: `${radiusY * 1.4}px`,
               animationDuration: "38s",
             }}
           />
 
-          {/* Central Glowing Cloud Core + Foreground Studio Window (Matches Reference Hero Composition) */}
-          <div className="relative z-20 flex flex-col items-center justify-center pointer-events-none -mt-6">
-            {/* Glowing Electric-Blue AI Core Hub */}
-            <div className="relative w-36 h-36 sm:w-52 sm:h-52 -mb-10 sm:-mb-14 flex items-center justify-center">
+          {/* Central Glowing Blue AI Cloud Core Only */}
+          <div className="relative z-20 -translate-y-4 flex items-center justify-center pointer-events-none">
+            <div className="relative w-28 h-28 sm:w-52 sm:h-52 md:w-64 md:h-64 flex items-center justify-center">
               <div
-                className="absolute inset-2 rounded-full blur-3xl opacity-75"
+                className="absolute inset-0 rounded-full blur-2xl sm:blur-3xl opacity-85"
                 style={{
-                  background: "radial-gradient(circle, rgba(56,189,248,0.65) 0%, rgba(14,165,233,0.18) 55%, transparent 75%)",
+                  background: "radial-gradient(circle, rgba(56,189,248,0.75) 0%, rgba(14,165,233,0.28) 52%, transparent 74%)",
                 }}
               />
               <img
                 src="/images/orbit_core_hub.jpg"
                 alt="ResearchLens AI Core Cloud Hub"
-                className="relative w-full h-full object-contain rounded-full mix-blend-screen drop-shadow-[0_0_35px_rgba(56,189,248,0.75)]"
+                className="relative w-full h-full object-contain rounded-full mix-blend-screen drop-shadow-[0_0_35px_rgba(56,189,248,0.85)]"
               />
-            </div>
-
-            {/* Foreground Main ResearchLens Studio Window */}
-            <div className="w-[210px] sm:w-[275px] rounded-2xl border border-sky-400/40 bg-[#111622]/95 shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_35px_rgba(56,189,248,0.22)] backdrop-blur-xl overflow-hidden">
-              <div className="flex items-center justify-between px-3 py-2 bg-[#171d2b] border-b border-white/10">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                </div>
-                <span className="text-[10px] sm:text-[11px] font-mono font-bold text-slate-200 tracking-wide">
-                  ResearchLens Studio
-                </span>
-                <span className="text-[9px] font-mono text-sky-400 font-bold">
-                  {Math.round(angleDeg)}°
-                </span>
-              </div>
-              <div className="relative aspect-[16/10] w-full bg-[#0b0f17]">
-                <img
-                  src="/images/orbit_studio_main.jpg"
-                  alt="ResearchLens Studio 3D Workspace"
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex items-center justify-between">
-                  <span className="text-[10px] font-mono font-bold text-sky-300 uppercase">
-                    BGE-384 + BM25 + 9-Stage Gaps
-                  </span>
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                </div>
-              </div>
             </div>
           </div>
 
-          {/* 5 Floating App Windows Orbiting 360 Degrees Around the Core */}
+          {/* 5 Floating App Windows Orbiting 360 Degrees Around the Glowing Core */}
           {ORBIT_MODULES.map((mod, idx) => {
             const theta = ((angleDeg + idx * (360 / ORBIT_MODULES.length)) * Math.PI) / 180;
             const x = Math.sin(theta) * radiusX;
-            const y = -Math.cos(theta) * radiusY - 12;
-            const depth = (Math.cos(theta) + 1) / 2; // 0 (back) -> 1 (front)
-            // Keep orbiting windows away from covering the center badge too aggressively while showing true 3D depth
-            const scale = isCompact ? 0.62 + depth * 0.24 : 0.72 + depth * 0.30;
-            const opacity = 0.48 + depth * 0.52;
+            const y = -Math.cos(theta) * radiusY - 16;
+            const depth = (Math.cos(theta) + 1) / 2; // 0 (top/back) -> 1 (bottom/front)
+            const scale = isMobile
+              ? 0.80 + depth * 0.20
+              : isTablet
+              ? 0.78 + depth * 0.22
+              : 0.76 + depth * 0.26;
+            const opacity = 0.62 + depth * 0.38;
             const zIndex = cosDepthZIndex(theta);
-            const rotateY = -Math.sin(theta) * 18;
+            const rotateY = isMobile ? -Math.sin(theta) * 10 : -Math.sin(theta) * 16;
             const isSelected = activeId === mod.id;
 
             return (
@@ -273,23 +249,23 @@ export default function ResearchStudioOrbit360() {
                 }}
               >
                 <div
-                  className={`w-[185px] sm:w-[245px] rounded-xl overflow-hidden bg-[#131823]/95 backdrop-blur-md border transition-colors ${
+                  className={`w-[118px] sm:w-[195px] md:w-[230px] rounded-lg sm:rounded-xl overflow-hidden bg-[#131823]/95 backdrop-blur-md border transition-colors ${
                     isSelected ? "border-sky-400" : "border-white/15 group-hover:border-sky-300/60"
                   }`}
                   style={{
                     boxShadow: isSelected
-                      ? `0 18px 40px rgba(0,0,0,0.85), 0 0 28px ${mod.borderGlow}`
-                      : "0 14px 32px rgba(0,0,0,0.75)",
+                      ? `0 14px 32px rgba(0,0,0,0.85), 0 0 24px ${mod.borderGlow}`
+                      : "0 10px 24px rgba(0,0,0,0.75)",
                   }}
                 >
                   {/* macOS Window Title Bar */}
-                  <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#1b2230] border-b border-white/10">
-                    <div className="flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-rose-500/90" />
-                      <span className="w-2 h-2 rounded-full bg-amber-400/90" />
-                      <span className="w-2 h-2 rounded-full bg-emerald-400/90" />
+                  <div className="flex items-center justify-between px-1.5 sm:px-2.5 py-1 sm:py-1.5 bg-[#1b2230] border-b border-white/10">
+                    <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+                      <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-rose-500/90" />
+                      <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-400/90" />
+                      <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400/90" />
                     </div>
-                    <span className="text-[9px] sm:text-[10px] font-mono text-slate-200 font-semibold truncate max-w-[130px] sm:max-w-[165px]">
+                    <span className="text-[7.5px] sm:text-[10px] font-mono text-slate-200 font-semibold truncate max-w-[78px] sm:max-w-[165px]">
                       {mod.windowTitle.replace("ResearchLens — ", "")}
                     </span>
                   </div>
@@ -301,12 +277,12 @@ export default function ResearchStudioOrbit360() {
                       alt={mod.windowTitle}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
-                    <div className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between gap-1">
-                      <span className={`text-[9px] font-mono font-extrabold uppercase ${mod.accentColor}`}>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
+                    <div className="absolute bottom-1 sm:bottom-1.5 left-1.5 sm:left-2 right-1.5 sm:right-2 flex items-center justify-between gap-1">
+                      <span className={`text-[6.5px] sm:text-[9px] font-mono font-extrabold uppercase truncate ${mod.accentColor}`}>
                         {mod.tag}
                       </span>
-                      <span className="text-[9px] font-mono text-white/90 bg-black/70 px-1.5 py-0.5 rounded border border-white/15">
+                      <span className="hidden sm:inline-block text-[8.5px] font-mono text-white/90 bg-black/75 px-1.5 py-0.5 rounded border border-white/15 shrink-0">
                         {mod.metric}
                       </span>
                     </div>
@@ -317,21 +293,21 @@ export default function ResearchStudioOrbit360() {
           })}
 
           {/* Orbit Controls Bar */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/80 border border-white/15 backdrop-blur-md">
+          <div className="absolute bottom-2.5 sm:bottom-3.5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-black/85 border border-white/15 backdrop-blur-md">
             <button
               type="button"
               onClick={() => setIsPlaying((p) => !p)}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-mono font-bold text-white transition"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-white/10 hover:bg-white/20 text-[9.5px] sm:text-[10px] font-mono font-bold text-white transition whitespace-nowrap"
             >
-              {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+              {isPlaying ? <Pause className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> : <Play className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
               {isPlaying ? "Pause 360°" : "Rotate 360°"}
             </button>
             <button
               type="button"
               onClick={() => setAngleDeg((prev) => (prev + 72) % 360)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-[10px] font-mono font-bold text-sky-200 transition"
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-[9.5px] sm:text-[10px] font-mono font-bold text-sky-200 transition whitespace-nowrap"
             >
-              <RotateCw className="w-3 h-3" />
+              <RotateCw className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
               Step 72°
             </button>
             <span className="hidden sm:inline text-[10px] font-mono text-slate-400 pr-1">

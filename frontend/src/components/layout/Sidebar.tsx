@@ -127,6 +127,7 @@ export default function Sidebar({ projectId }: SidebarProps) {
   const mainNavItems = [
     { label: "Dashboard", href: "/dashboard" },
     { label: "Global Paper Discovery", href: "/papers" },
+    { label: "Paper Comparison", href: "/compare" },
     { label: "Literature Reports", href: "/reports" },
   ];
 

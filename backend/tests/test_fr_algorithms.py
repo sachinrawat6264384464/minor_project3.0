@@ -559,3 +559,149 @@ def test_delete_paper_multilingual_chat_and_ssl_retry(api_client, db_session):
     assert db_session.query(Paper).filter(Paper.id == paper.id).first() is None
     assert db_session.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).count() == 0
     assert db_session.query(PaperSection).filter(PaperSection.paper_id == paper.id).count() == 0
+
+
+def test_compare_rank_top_n_and_report_included_papers(api_client, db_session):
+    """
+    Verify /compare/rank compares all user database papers by methodology, citations,
+    goal alignment, and 5 academic rules, returns exact Top-N, enforces tenant isolation,
+    and ReportService stores included_papers provenance in metadata_json.
+    """
+    from app.models.user import User
+    from app.models.project import Project
+    from app.models.paper import Paper
+    from app.core.security import get_password_hash, create_access_token
+    from app.services.report_service import report_service
+
+    owner = User(
+        id="cmp-owner-1",
+        email="cmpowner@example.com",
+        username="cmpowner",
+        full_name="Compare Owner",
+        hashed_password=get_password_hash("Pass123!@#"),
+        role="researcher",
+        is_active=True,
+    )
+    stranger = User(
+        id="cmp-stranger-2",
+        email="cmpstranger@example.com",
+        username="cmpstranger",
+        full_name="Compare Stranger",
+        hashed_password=get_password_hash("Pass123!@#"),
+        role="researcher",
+        is_active=True,
+    )
+    db_session.add_all([owner, stranger])
+    db_session.flush()
+
+    proj1 = Project(
+        id="cmp-proj-1",
+        user_id=owner.id,
+        title="Diabetes ML Study",
+        research_topic="Early Type 2 Diabetes Prediction",
+        primary_question="Which ML ensemble works best on clinical cohorts?",
+    )
+    proj2 = Project(
+        id="cmp-proj-2",
+        user_id=owner.id,
+        title="Secondary Clinical Cohort",
+        research_topic="Metabolic Risk Forecasting",
+    )
+    stranger_proj = Project(
+        id="cmp-proj-stranger",
+        user_id=stranger.id,
+        title="Stranger Private Workspace",
+        research_topic="Private Secret Topic",
+    )
+    db_session.add_all([proj1, proj2, stranger_proj])
+    db_session.flush()
+
+    strong_paper = Paper(
+        id="cmp-paper-strong",
+        project_id=proj1.id,
+        title="XGBoost and Transformer Fusion for Early Type 2 Diabetes Risk Prediction",
+        abstract="Comprehensive evaluation of Type 2 diabetes prediction across multi-hospital clinical cohorts with calibration metrics.",
+        authors=["Dr. A. Rao", "Dr. B. Verma"],
+        year=2025,
+        venue="IEEE Journal of Biomedical and Health Informatics",
+        doi="10.1109/jbhi.2025.001",
+        citation_count=85,
+        is_open_access=True,
+        ingestion_status="INDEXED",
+        extracted_findings={
+            "methodology": "Gradient Boosted Trees fused with tabular attention encoder and 5-fold stratified CV",
+            "dataset": "UK Biobank + PIMA Indian Diabetes Cohort",
+            "evaluation_metrics": "AUROC 0.94, F1 0.91",
+            "results": "Outperformed logistic regression baseline by +11% AUROC",
+            "limitations": "Evaluated primarily on retrospective cohorts without prospective RCT validation",
+            "future_work": "Prospective multi-center validation",
+        },
+    )
+    mid_paper = Paper(
+        id="cmp-paper-mid",
+        project_id=proj2.id,
+        title="Baseline Logistic Model for Metabolic Screening",
+        abstract="Initial baseline screening evaluation using standard clinical markers.",
+        authors=["Dr. C. Patel"],
+        year=2023,
+        venue="Clinical Screening Letters",
+        citation_count=12,
+        ingestion_status="INDEXED",
+        extracted_findings={"methodology": "Logistic regression"},
+    )
+    weak_paper = Paper(
+        id="cmp-paper-weak",
+        project_id=proj1.id,
+        title="Unverified Draft Note",
+        abstract="Short note.",
+        authors=[],
+        year=2018,
+        citation_count=0,
+        ingestion_status="PENDING",
+    )
+    stranger_paper = Paper(
+        id="cmp-paper-stranger",
+        project_id=stranger_proj.id,
+        title="Stranger Secret Paper",
+        abstract="Should never leak to owner",
+        authors=["Stranger"],
+        year=2025,
+        citation_count=999,
+    )
+    db_session.add_all([strong_paper, mid_paper, weak_paper, stranger_paper])
+    db_session.commit()
+
+    owner_headers = {"Authorization": f"Bearer {create_access_token(owner.id)}"}
+
+    # Request Top 2 across entire owner database
+    resp = api_client.post(
+        "/api/v1/compare/rank",
+        json={
+            "project_id": None,
+            "top_n": 2,
+            "research_goal": "Type 2 diabetes risk prediction with machine learning",
+            "focus_mode": "balanced",
+        },
+        headers=owner_headers,
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["total_papers_evaluated"] == 3
+    assert len(payload["top_papers"]) == 2
+    assert len(payload["all_ranked_papers"]) == 3
+    assert payload["top_papers"][0]["paper_id"] == strong_paper.id
+    assert payload["top_papers"][0]["rank"] == 1
+    assert "DOI Verified" in payload["top_papers"][0]["academic_rules_passed"]
+    assert all(p["paper_id"] != stranger_paper.id for p in payload["all_ranked_papers"])
+
+    # Verify ReportService persists included_papers provenance
+    report = report_service.generate_report(
+        db=db_session,
+        project_id=proj1.id,
+        title="Diabetes ML — Literature Review",
+    )
+    assert report.metadata_json["project_title"] == proj1.title
+    assert report.metadata_json["paper_count"] == 2
+    included_titles = [p["title"] for p in report.metadata_json["included_papers"]]
+    assert strong_paper.title in included_titles
+    assert weak_paper.title in included_titles

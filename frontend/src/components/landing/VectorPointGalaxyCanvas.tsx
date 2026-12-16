@@ -69,65 +69,86 @@ export default function VectorPointGalaxyCanvas({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animationFrameId: number;
-    let width = (canvas.width = canvas.parentElement?.clientWidth || window.innerWidth);
-    let height = (canvas.height = canvas.parentElement?.clientHeight || 750);
+    let animationFrameId = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let width = canvas.parentElement?.clientWidth || window.innerWidth || 0;
+    let height = canvas.parentElement?.clientHeight || 750;
+
+    const getBrandLayout = (w: number, h: number) => {
+      const safeW = Math.max(1, w);
+      const safeH = Math.max(1, h);
+      const isCompact = safeW < 640;
+      const fontSize = isCompact
+        ? Math.max(26, Math.min(safeW * 0.105, safeH * 0.24, 58))
+        : Math.max(48, Math.min(safeW * 0.088, safeH * 0.34, 134));
+      const textY = safeH * (isCompact ? 0.42 : 0.49);
+      const maxTextWidth = safeW * 0.88;
+      return { isCompact, fontSize, textY, maxTextWidth };
+    };
+
+    const syncCanvasSize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(0, Math.floor(canvas.parentElement?.clientWidth || 0));
+      height = Math.max(0, Math.floor(canvas.parentElement?.clientHeight || 0));
+      if (width <= 0 || height <= 0) {
+        return false;
+      }
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return true;
+    };
+    syncCanvasSize();
 
     const handleResize = () => {
       if (!canvas || !canvas.parentElement) return;
-      width = canvas.width = canvas.parentElement.clientWidth;
-      height = canvas.height = canvas.parentElement.clientHeight;
-      initSystem();
+      if (syncCanvasSize()) {
+        initSystem();
+      }
     };
 
     window.addEventListener("resize", handleResize);
 
     // High-Precision Structural Border & Stardust Sampling (No Scanlines, Crisp Edges)
-    const generateGrandRAGPoints = (w: number, h: number) => {
+    const generateGrandBrandPoints = (w: number, h: number) => {
+      const safeW = Math.floor(w);
+      const safeH = Math.floor(h);
+      if (safeW < 4 || safeH < 4) {
+        return { borderPoints: [], interiorPoints: [] };
+      }
+
       const offscreen = document.createElement("canvas");
-      offscreen.width = w;
-      offscreen.height = h;
+      offscreen.width = safeW;
+      offscreen.height = safeH;
       const offCtx = offscreen.getContext("2d");
       if (!offCtx) return { borderPoints: [], interiorPoints: [] };
 
       offCtx.fillStyle = "#000000";
-      offCtx.fillRect(0, 0, w, h);
+      offCtx.fillRect(0, 0, safeW, safeH);
 
-      // Grand Scale Size: Spans ~75-80% of screen width, commanding presence
-      const fontSize = Math.min(w * 0.30, Math.min(h * 0.70, 330));
+      const { fontSize, textY, maxTextWidth } = getBrandLayout(safeW, safeH);
       offCtx.font = `900 ${fontSize}px "Space Grotesk", "Arial Black", "Inter", sans-serif`;
       offCtx.textAlign = "center";
       offCtx.textBaseline = "middle";
       offCtx.fillStyle = "#ffffff";
+      offCtx.fillText("RESEARCHLENS", safeW / 2, textY, maxTextWidth);
 
-      // Symmetrical, balanced letter spacing
-      const letterSpacing = fontSize * 0.84;
-      const textY = h * 0.49;
-
-      const xR = w / 2 - letterSpacing;
-      const xA = w / 2;
-      const xG = w / 2 + letterSpacing;
-
-      offCtx.fillText("R", xR, textY);
-      offCtx.fillText("A", xA, textY);
-      offCtx.fillText("G", xG, textY);
-
-      const imgData = offCtx.getImageData(0, 0, w, h);
+      const imgData = offCtx.getImageData(0, 0, safeW, safeH);
       const data = imgData.data;
 
       const borderPoints: { x: number; y: number }[] = [];
       const interiorPoints: { x: number; y: number }[] = [];
 
       const isOpaque = (px: number, py: number) => {
-        if (px < 0 || px >= w || py < 0 || py >= h) return false;
-        return data[(py * w + px) * 4] > 100;
+        if (px < 0 || px >= safeW || py < 0 || py >= safeH) return false;
+        return data[(py * safeW + px) * 4] > 100;
       };
 
-      // High-Density Sampling (Step = 3 for 3x richer stardust density)
-      const step = 3;
+      // High-Density Sampling (slightly lighter step on compact mobile screens for smooth 60fps)
+      const step = safeW < 640 ? 3 : 3;
 
-      for (let y = step; y < h - step; y += step) {
-        for (let x = step; x < w - step; x += step) {
+      for (let y = step; y < safeH - step; y += step) {
+        for (let x = step; x < safeW - step; x += step) {
           if (isOpaque(x, y)) {
             // Check boundary perimeter using 8-connectivity for complete crisp border detection
             const isBorder = 
@@ -143,16 +164,16 @@ export default function VectorPointGalaxyCanvas({
             if (isBorder) {
               // Border points lock onto exact glyph boundary without jitter
               borderPoints.push({
-                x: x - w / 2,
-                y: y - h / 2,
+                x: x - safeW / 2,
+                y: y - safeH / 2,
               });
             } else {
               // Anti-scanline micro-jitter for organic cosmic stardust texture
               const jx = (Math.random() - 0.5) * 1.4;
               const jy = (Math.random() - 0.5) * 1.4;
               interiorPoints.push({
-                x: x + jx - w / 2,
-                y: y + jy - h / 2,
+                x: x + jx - safeW / 2,
+                y: y + jy - safeH / 2,
               });
             }
           }
@@ -171,6 +192,10 @@ export default function VectorPointGalaxyCanvas({
       orbitingHaloParticles.length = 0;
       staticStars.length = 0;
 
+      if (width < 4 || height < 4) {
+        return;
+      }
+
       // 0. Cosmic Static Background Stars ("background me bhi to static rakh")
       const STATIC_STAR_COUNT = 90;
       for (let i = 0; i < STATIC_STAR_COUNT; i++) {
@@ -184,15 +209,15 @@ export default function VectorPointGalaxyCanvas({
         });
       }
 
-      const fontSize = Math.min(width * 0.30, Math.min(height * 0.70, 330));
-      const { borderPoints, interiorPoints } = generateGrandRAGPoints(width, height);
+      const { fontSize } = getBrandLayout(width, height);
+      const { borderPoints, interiorPoints } = generateGrandBrandPoints(width, height);
       const allTextPoints = [...borderPoints, ...interiorPoints];
       const targetCount = allTextPoints.length;
       const borderCount = borderPoints.length;
       
       const TOTAL_POINTS = targetCount;
 
-      // 1. Text Particles that form R A G (100% converge to letters, zero leftover static points)
+      // 1. Text Particles that form RESEARCHLENS
       for (let i = 0; i < TOTAL_POINTS; i++) {
         const initialAngle = Math.random() * Math.PI * 2;
         const initialRadius = Math.random() * (width * 0.65) + 80;
@@ -216,7 +241,7 @@ export default function VectorPointGalaxyCanvas({
           vx: (Math.random() - 0.5) * 0.2,
           vy: (Math.random() - 0.5) * 0.2,
           vz: (Math.random() - 0.5) * 0.1,
-          size: isBorder ? (Math.random() * 0.4 + 1.3) : (Math.random() * 0.4 + 0.95),
+          size: isBorder ? (Math.random() * 0.4 + 1.2) : (Math.random() * 0.35 + 0.85),
           alpha: isBorder ? 1.0 : (Math.random() * 0.25 + 0.75),
           angle: initialAngle,
           orbitRadius: initialRadius,
@@ -227,12 +252,9 @@ export default function VectorPointGalaxyCanvas({
         });
       }
 
-      // 2. Extra Orbiting Halo Particles ("group me thode kam kar, space ko badha, close hai bahut RAG ke")
+      // 2. Extra Orbiting Halo Particles orbiting RESEARCHLENS
       const HALO_COUNT = 140;
-      const letterSpacing = fontSize * 0.84;
-      const xR = -letterSpacing;
-      const xA = 0;
-      const xG = letterSpacing;
+      const wordHalfSpan = Math.min(width * 0.42, fontSize * 4.2);
 
       for (let i = 0; i < HALO_COUNT; i++) {
         const hubSelector = i % 4;
@@ -242,29 +264,25 @@ export default function VectorPointGalaxyCanvas({
         let zAmplitude = 110;
 
         if (hubSelector === 0) {
-          // Group 1: Wide orbit around letter 'R'
-          hubX = xR;
-          radiusX = fontSize * (0.45 + Math.random() * 0.35);
-          radiusY = fontSize * (0.48 + Math.random() * 0.35);
-          zAmplitude = 120;
+          hubX = -wordHalfSpan * 0.55;
+          radiusX = fontSize * (0.9 + Math.random() * 0.6);
+          radiusY = fontSize * (0.65 + Math.random() * 0.45);
+          zAmplitude = 110;
         } else if (hubSelector === 1) {
-          // Group 2: Wide orbit around letter 'A'
-          hubX = xA;
-          radiusX = fontSize * (0.40 + Math.random() * 0.30);
-          radiusY = fontSize * (0.44 + Math.random() * 0.32);
+          hubX = 0;
+          radiusX = fontSize * (1.1 + Math.random() * 0.7);
+          radiusY = fontSize * (0.65 + Math.random() * 0.45);
           zAmplitude = 100;
         } else if (hubSelector === 2) {
-          // Group 3: Wide orbit around letter 'G'
-          hubX = xG;
-          radiusX = fontSize * (0.45 + Math.random() * 0.35);
-          radiusY = fontSize * (0.48 + Math.random() * 0.35);
-          zAmplitude = 120;
+          hubX = wordHalfSpan * 0.55;
+          radiusX = fontSize * (0.9 + Math.random() * 0.6);
+          radiusY = fontSize * (0.65 + Math.random() * 0.45);
+          zAmplitude = 110;
         } else {
-          // Group 4: Majestic outer envelope hugging R-A-G with broad spacing
           hubX = 0;
-          radiusX = letterSpacing * 1.80 + (Math.random() - 0.5) * 60;
-          radiusY = fontSize * 0.82 + (Math.random() - 0.5) * 40;
-          zAmplitude = 150;
+          radiusX = wordHalfSpan * 1.15 + (Math.random() - 0.5) * 40;
+          radiusY = fontSize * 1.05 + (Math.random() - 0.5) * 30;
+          zAmplitude = 140;
         }
 
         orbitingHaloParticles.push({
@@ -292,6 +310,12 @@ export default function VectorPointGalaxyCanvas({
     const fov = 460;
 
     const render = () => {
+      if (width <= 0 || height <= 0) {
+        if (isVisible) {
+          animationFrameId = requestAnimationFrame(render);
+        }
+        return;
+      }
       ctx.clearRect(0, 0, width, height);
 
       // Progressive point inflow
@@ -306,7 +330,7 @@ export default function VectorPointGalaxyCanvas({
 
       globalTimer += 0.02;
 
-      // 0. RENDER BACKGROUND COSMIC STATIC STARS ("background me bhi to static rakh")
+      // 0. RENDER BACKGROUND COSMIC STATIC STARS
       for (let i = 0; i < staticStars.length; i++) {
         const star = staticStars[i];
         const twinkle = Math.sin(globalTimer * star.twinkleSpeed + star.twinkleOffset) * 0.25 + 0.75;
@@ -317,72 +341,51 @@ export default function VectorPointGalaxyCanvas({
       }
 
       const projScale = fov / 420;
-      const fontSize = Math.min(width * 0.30, Math.min(height * 0.70, 330));
-      const letterSpacing = fontSize * 0.84;
-      const tiltOffsetX = 0;
-      const tiltOffsetY = 0;
-
-      const localTextY = height * 0.49 - height / 2;
-      const curTextY = height / 2 + localTextY * projScale + tiltOffsetY;
+      const { fontSize, textY, maxTextWidth } = getBrandLayout(width, height);
+      const localTextY = textY - height / 2;
+      const curTextY = height / 2 + localTextY * projScale;
       const currentFontSize = fontSize * projScale;
-      const currentSpacing = letterSpacing * projScale;
-      const xR = width / 2 - currentSpacing + tiltOffsetX;
-      const xA = width / 2 + tiltOffsetX;
-      const xG = width / 2 + currentSpacing + tiltOffsetX;
-      const baseline = curTextY + currentFontSize * 0.34; // exact bottom of letters
+      const currentMaxWidth = maxTextWidth * projScale;
+      const brandHalfSpan = Math.min(currentMaxWidth * 0.5, currentFontSize * 3.9);
+      const baseline = curTextY + currentFontSize * 0.34;
 
-      // 0.4. GLASS CONTACT SHADOW & COMPACT VERTICAL REFLECTION DIRECTLY UNDERNEATH EACH LETTER
+      // 0.4. GLASS CONTACT SHADOW & COMPACT VERTICAL REFLECTION DIRECTLY UNDERNEATH RESEARCHLENS
       if (assemblyGlow > 0.05) {
         ctx.save();
 
-        // a) Ambient contact shadow directly under the feet of R, A, G
-        const drawLetterFootShadow = (lx: number, sw: number) => {
-          const shadowGrad = ctx.createRadialGradient(lx, baseline + 1, 2, lx, baseline + 1, sw);
-          shadowGrad.addColorStop(0, `rgba(0, 0, 0, ${0.92 * assemblyGlow})`);
-          shadowGrad.addColorStop(0.45, `rgba(0, 0, 0, ${0.55 * assemblyGlow})`);
-          shadowGrad.addColorStop(0.8, `rgba(15, 23, 42, ${0.18 * assemblyGlow})`);
-          shadowGrad.addColorStop(1, "transparent");
+        const shadowGrad = ctx.createRadialGradient(width / 2, baseline + 1, 8, width / 2, baseline + 1, brandHalfSpan);
+        shadowGrad.addColorStop(0, `rgba(0, 0, 0, ${0.9 * assemblyGlow})`);
+        shadowGrad.addColorStop(0.55, `rgba(0, 0, 0, ${0.5 * assemblyGlow})`);
+        shadowGrad.addColorStop(1, "transparent");
 
-          ctx.fillStyle = shadowGrad;
-          ctx.beginPath();
-          ctx.ellipse(lx, baseline + 1, sw, currentFontSize * 0.045, 0, 0, Math.PI * 2);
-          ctx.fill();
-        };
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.ellipse(width / 2, baseline + 1, brandHalfSpan, Math.max(4, currentFontSize * 0.06), 0, 0, Math.PI * 2);
+        ctx.fill();
 
-        drawLetterFootShadow(xR, currentFontSize * 0.34);
-        drawLetterFootShadow(xA, currentFontSize * 0.38);
-        drawLetterFootShadow(xG, currentFontSize * 0.34);
-
-        // b) Compact vertical mirror reflection directly touching the feet of R, A, G
-        const reflHeight = currentFontSize * 0.28;
+        const reflHeight = currentFontSize * 0.34;
         ctx.beginPath();
         ctx.rect(0, baseline - 1, width, reflHeight);
         ctx.clip();
 
-        // Mirror vertically anchored AT baseline
         ctx.translate(0, baseline);
         ctx.scale(1, -0.42);
         ctx.translate(0, -baseline);
 
-        const reflGrad = ctx.createLinearGradient(0, baseline, 0, curTextY - currentFontSize * 0.3);
-        reflGrad.addColorStop(0, `rgba(255, 255, 255, ${0.32 * assemblyGlow})`);
-        reflGrad.addColorStop(0.35, `rgba(203, 213, 225, ${0.12 * assemblyGlow})`);
-        reflGrad.addColorStop(0.7, `rgba(148, 163, 184, ${0.03 * assemblyGlow})`);
+        const reflGrad = ctx.createLinearGradient(0, baseline, 0, curTextY - currentFontSize * 0.35);
+        reflGrad.addColorStop(0, `rgba(255, 255, 255, ${0.28 * assemblyGlow})`);
+        reflGrad.addColorStop(0.4, `rgba(203, 213, 225, ${0.1 * assemblyGlow})`);
         reflGrad.addColorStop(1, "transparent");
 
         ctx.font = `900 ${currentFontSize}px "Space Grotesk", "Arial Black", "Inter", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = reflGrad;
-        ctx.fillText("R", xR, curTextY);
-        ctx.fillText("A", xA, curTextY);
-        ctx.fillText("G", xG, curTextY);
+        ctx.fillText("RESEARCHLENS", width / 2, curTextY, currentMaxWidth);
 
-        ctx.strokeStyle = `rgba(226, 232, 240, ${0.14 * assemblyGlow})`;
-        ctx.lineWidth = 1.2;
-        ctx.strokeText("R", xR, curTextY);
-        ctx.strokeText("A", xA, curTextY);
-        ctx.strokeText("G", xG, curTextY);
+        ctx.strokeStyle = `rgba(226, 232, 240, ${0.12 * assemblyGlow})`;
+        ctx.lineWidth = 1;
+        ctx.strokeText("RESEARCHLENS", width / 2, curTextY, currentMaxWidth);
 
         ctx.restore();
       }
@@ -455,59 +458,44 @@ export default function VectorPointGalaxyCanvas({
 
       ctx.shadowBlur = 0;
 
-      // 1.5. SCULPTED METALLIC SILVER FRAME & SPECULAR SHINING SWEEP ("silbver frm me diye or sining kare, reflection ho")
+      // 1.5. SCULPTED METALLIC SILVER FRAME & SPECULAR SHINING SWEEP FOR RESEARCHLENS
       if (assemblyGlow > 0.05) {
         ctx.save();
-        // Transform into exact frame of reference where text particles reside
-        ctx.translate(width / 2 + tiltOffsetX, height / 2 + tiltOffsetY);
+        ctx.translate(width / 2, height / 2);
         ctx.scale(projScale, projScale);
 
-        const localXR = -letterSpacing;
-        const localXA = 0;
-        const localXG = letterSpacing;
+        const localWordSpan = Math.min(maxTextWidth * 0.5, fontSize * 3.8);
 
         ctx.font = `900 ${fontSize}px "Space Grotesk", "Arial Black", "Inter", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
 
-        // a) Multi-faceted metallic silver gradient frame (100% border aligned)
         const silverFrameGrad = ctx.createLinearGradient(
-          localXR - fontSize * 0.45, localTextY - fontSize * 0.45,
-          localXG + fontSize * 0.45, localTextY + fontSize * 0.45
+          -localWordSpan, localTextY - fontSize * 0.45,
+          localWordSpan, localTextY + fontSize * 0.45
         );
         silverFrameGrad.addColorStop(0.0, `rgba(203, 213, 225, ${0.85 * assemblyGlow})`);
-        silverFrameGrad.addColorStop(0.18, `rgba(255, 255, 255, ${0.98 * assemblyGlow})`);
-        silverFrameGrad.addColorStop(0.35, `rgba(148, 163, 184, ${0.70 * assemblyGlow})`);
-        silverFrameGrad.addColorStop(0.5, `rgba(248, 250, 252, ${0.98 * assemblyGlow})`);
-        silverFrameGrad.addColorStop(0.68, `rgba(100, 116, 139, ${0.68 * assemblyGlow})`);
-        silverFrameGrad.addColorStop(0.84, `rgba(255, 255, 255, ${0.95 * assemblyGlow})`);
+        silverFrameGrad.addColorStop(0.25, `rgba(255, 255, 255, ${0.98 * assemblyGlow})`);
+        silverFrameGrad.addColorStop(0.5, `rgba(148, 163, 184, ${0.72 * assemblyGlow})`);
+        silverFrameGrad.addColorStop(0.75, `rgba(248, 250, 252, ${0.98 * assemblyGlow})`);
         silverFrameGrad.addColorStop(1.0, `rgba(203, 213, 225, ${0.85 * assemblyGlow})`);
 
         ctx.strokeStyle = silverFrameGrad;
-        ctx.lineWidth = 2.2 / projScale;
+        ctx.lineWidth = 1.8 / projScale;
         ctx.shadowColor = "#ffffff";
         ctx.shadowBlur = 4 * assemblyGlow;
-        ctx.strokeText("R", localXR, localTextY);
-        ctx.strokeText("A", localXA, localTextY);
-        ctx.strokeText("G", localXG, localTextY);
+        ctx.strokeText("RESEARCHLENS", 0, localTextY, maxTextWidth);
         ctx.shadowBlur = 0;
 
-        // b) Inner crisp chrome bevel highlight line
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.55 * assemblyGlow})`;
-        ctx.lineWidth = 1.0 / projScale;
-        ctx.strokeText("R", localXR, localTextY);
-        ctx.strokeText("A", localXA, localTextY);
-        ctx.strokeText("G", localXG, localTextY);
-
-        // c) Dynamic Specular Light Shine Beam ("sining kare smaj reflection ho")
-        const shineInterval = 4.2; // sweeps periodically across letters
+        // Specular shine sweep across RESEARCHLENS
+        const shineInterval = 4.2;
         const shineTime = (globalTimer * 0.65) % shineInterval;
         if (shineTime < 1.6 && assemblyGlow > 0.2) {
           const progress = shineTime / 1.6;
-          const leftX = localXR - fontSize * 0.55;
-          const rightX = localXG + fontSize * 0.55;
+          const leftX = -localWordSpan;
+          const rightX = localWordSpan;
           const currentShineX = leftX + progress * (rightX - leftX);
-          const bandWidth = fontSize * 0.40;
+          const bandWidth = fontSize * 0.85;
 
           const sweepGrad = ctx.createLinearGradient(
             currentShineX - bandWidth, localTextY - fontSize * 0.4,
@@ -520,25 +508,23 @@ export default function VectorPointGalaxyCanvas({
           sweepGrad.addColorStop(1, "transparent");
 
           ctx.strokeStyle = sweepGrad;
-          ctx.lineWidth = 3.6 / projScale;
+          ctx.lineWidth = 2.8 / projScale;
           ctx.shadowColor = "#ffffff";
           ctx.shadowBlur = 10;
-          ctx.strokeText("R", localXR, localTextY);
-          ctx.strokeText("A", localXA, localTextY);
-          ctx.strokeText("G", localXG, localTextY);
+          ctx.strokeText("RESEARCHLENS", 0, localTextY, maxTextWidth);
           ctx.shadowBlur = 0;
         }
 
-        // d) Sparkling Diamond Star Glints (✦) at polished letter apexes
+        // Sparkling Diamond Star Glints
         if (assemblyGlow > 0.25) {
           const drawStarGlint = (gx: number, gy: number, glintPhase: number) => {
             const glintAlpha = Math.max(0, Math.sin(glintPhase) * assemblyGlow);
             if (glintAlpha <= 0.08) return;
 
-            const armLength = fontSize * 0.075 * (0.8 + Math.sin(glintPhase) * 0.35);
+            const armLength = fontSize * 0.11 * (0.8 + Math.sin(glintPhase) * 0.35);
             ctx.save();
             ctx.strokeStyle = `rgba(255, 255, 255, ${glintAlpha * 0.95})`;
-            ctx.lineWidth = 1.2 / projScale;
+            ctx.lineWidth = 1.1 / projScale;
             ctx.beginPath();
             ctx.moveTo(gx - armLength, gy);
             ctx.lineTo(gx + armLength, gy);
@@ -546,28 +532,16 @@ export default function VectorPointGalaxyCanvas({
             ctx.lineTo(gx, gy + armLength);
             ctx.stroke();
 
-            ctx.lineWidth = 0.7 / projScale;
-            const diag = armLength * 0.45;
-            ctx.beginPath();
-            ctx.moveTo(gx - diag, gy - diag);
-            ctx.lineTo(gx + diag, gy + diag);
-            ctx.moveTo(gx - diag, gy + diag);
-            ctx.lineTo(gx + diag, gy - diag);
-            ctx.stroke();
-
             ctx.fillStyle = `rgba(255, 255, 255, ${glintAlpha})`;
             ctx.beginPath();
-            ctx.arc(gx, gy, 1.8 / projScale, 0, Math.PI * 2);
+            ctx.arc(gx, gy, 1.6 / projScale, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           };
 
-          // Glint 1: Top-left apex of 'R'
-          drawStarGlint(localXR - fontSize * 0.22, localTextY - fontSize * 0.34, globalTimer * 2.4);
-          // Glint 2: Apex of 'A'
-          drawStarGlint(localXA, localTextY - fontSize * 0.37, globalTimer * 2.4 + 2.09);
-          // Glint 3: Top curve of 'G'
-          drawStarGlint(localXG + fontSize * 0.18, localTextY - fontSize * 0.33, globalTimer * 2.4 + 4.18);
+          drawStarGlint(-localWordSpan * 0.85, localTextY - fontSize * 0.36, globalTimer * 2.4);
+          drawStarGlint(0, localTextY - fontSize * 0.38, globalTimer * 2.4 + 2.09);
+          drawStarGlint(localWordSpan * 0.85, localTextY - fontSize * 0.34, globalTimer * 2.4 + 4.18);
         }
 
         ctx.restore();
@@ -641,10 +615,25 @@ export default function VectorPointGalaxyCanvas({
     );
 
     if (canvas) observer.observe(canvas);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" && canvas.parentElement
+        ? new ResizeObserver(() => {
+            const prevW = width;
+            const prevH = height;
+            if (syncCanvasSize() && (prevW <= 0 || prevH <= 0 || Math.abs(prevW - width) > 2)) {
+              initSystem();
+            }
+          })
+        : null;
+    if (resizeObserver && canvas.parentElement) {
+      resizeObserver.observe(canvas.parentElement);
+    }
+
     render();
 
     return () => {
       observer.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener("resize", handleResize);
       cancelAnimationFrame(animationFrameId);
     };

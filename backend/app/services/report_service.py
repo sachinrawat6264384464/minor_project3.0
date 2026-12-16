@@ -20,12 +20,28 @@ class ReportService:
 
         md_content = self._build_markdown_report(project, papers, gaps, report_type)
 
+        included_papers = [
+            {
+                "id": p.id,
+                "title": p.title,
+                "year": p.year,
+                "venue": p.venue,
+            }
+            for p in papers
+        ]
+
         report = Report(
             project_id=project_id,
             title=title,
             report_type=report_type,
             content_markdown=md_content,
-            metadata_json={"paper_count": len(papers), "gap_count": len(gaps)}
+            metadata_json={
+                "project_title": project.title if project else "",
+                "research_topic": project.research_topic if project else "",
+                "paper_count": len(papers),
+                "gap_count": len(gaps),
+                "included_papers": included_papers,
+            }
         )
         db.add(report)
         db.commit()

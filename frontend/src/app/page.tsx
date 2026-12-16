@@ -123,8 +123,8 @@ export default function LandingPage() {
           <ResearchStudioOrbit360 />
         </section>
 
-      <footer className="relative z-10 bg-transparent pt-12 sm:pt-20 pb-28 sm:pb-36 px-4 sm:px-6 md:px-12 text-slate-400 text-xs font-mono">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 mb-10 pt-10 border-t border-white/10">
+      <footer className="relative z-10 bg-transparent pt-12 sm:pt-20 pb-28 sm:pb-36 px-4 sm:px-6 md:px-12 text-slate-200 text-sm font-sans">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 mb-10 pt-10 border-t border-white/15">
           <div>
             <Link href="/" className="inline-block mb-3">
               <img
@@ -133,16 +133,16 @@ export default function LandingPage() {
                 className="h-14 sm:h-16 w-auto object-contain object-left drop-shadow-[0_0_14px_rgba(59,130,246,0.3)]"
               />
             </Link>
-            <p className="text-[11px] leading-relaxed text-slate-500">
+            <p className="text-sm font-medium leading-relaxed text-slate-300">
               End-to-end academic literature organization, evidence-backed research Q&amp;A, and structured gap discovery.
             </p>
           </div>
 
           <div>
-            <h4 className="font-bold text-white uppercase tracking-wider mb-3 text-[11px]">
+            <h4 className="font-extrabold text-white uppercase tracking-wider mb-3.5 text-xs sm:text-sm">
               Workspace Features
             </h4>
-            <ul className="space-y-1.5 text-[11px]">
+            <ul className="space-y-2.5 text-sm sm:text-[15px] font-medium text-slate-200">
               <li><Link href="/dashboard" className="hover:text-white transition">Research Dashboard</Link></li>
               <li><Link href="/papers" className="hover:text-white transition">Global Paper Discovery</Link></li>
               <li><Link href="/chat" className="hover:text-white transition">Research Chat Assistant</Link></li>
@@ -151,10 +151,10 @@ export default function LandingPage() {
           </div>
 
           <div>
-            <h4 className="font-bold text-white uppercase tracking-wider mb-3 text-[11px]">
+            <h4 className="font-extrabold text-white uppercase tracking-wider mb-3.5 text-xs sm:text-sm">
               Export Formats
             </h4>
-            <ul className="space-y-1.5 text-[11px]">
+            <ul className="space-y-2.5 text-sm sm:text-[15px] font-medium text-slate-200">
               <li>• Structured LaTeX Manuscripts (.tex)</li>
               <li>• Overleaf 1-Click Open</li>
               <li>• BibTeX Citation Export (.bib)</li>
@@ -163,7 +163,7 @@ export default function LandingPage() {
           </div>
         </div>
 
-        <div className="max-w-6xl mx-auto pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-slate-500">
+        <div className="max-w-6xl mx-auto pt-6 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm font-medium text-slate-400">
           <div>
             © 2026 ResearchLens.ai. All rights reserved.
           </div>

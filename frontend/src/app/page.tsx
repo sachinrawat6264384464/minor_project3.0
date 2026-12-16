@@ -8,6 +8,7 @@ import VectorPointGalaxyCanvas from "@/components/landing/VectorPointGalaxyCanva
 import CylinderOrbitalShowcase3D from "@/components/landing/CylinderOrbitalShowcase3D";
 import WhyYouNeedThisPlatform from "@/components/landing/WhyYouNeedThisPlatform";
 import DashboardShowcaseGallery from "@/components/landing/DashboardShowcaseGallery";
+import ResearchStudioOrbit360 from "@/components/landing/ResearchStudioOrbit360";
 import { ResearchTorchDarkBackground } from "@/components/landing/ResearchTorchDarkBackground";
 
 export default function LandingPage() {
@@ -96,6 +97,11 @@ export default function LandingPage() {
         {/* SECTION 3: LIVE WORKSPACE SUITE GALLERY */}
         <section id="dashboard-gallery" className="relative z-10 bg-transparent">
           <DashboardShowcaseGallery />
+        </section>
+
+        {/* SECTION 4: 360° ROTATING RESEARCHLENS STUDIO ECOSYSTEM */}
+        <section id="studio-orbit-360-section" className="relative z-10 bg-transparent">
+          <ResearchStudioOrbit360 />
         </section>
 
       <footer className="relative z-10 bg-transparent pt-12 sm:pt-20 pb-24 sm:pb-36 px-4 sm:px-6 md:px-12 text-slate-400 text-xs font-mono">

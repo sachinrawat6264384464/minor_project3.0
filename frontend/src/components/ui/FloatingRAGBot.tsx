@@ -105,7 +105,7 @@ export default function FloatingRAGBot() {
     {
       id: "init-1",
       sender: "bot",
-      text: "👋 Hello! I am your **Candidate Auth Concierge**.\n\n• Directly type your **Username and Password** in chat to log in (e.g. `username password`)\n• Or click below to create a new candidate account:",
+      text: "Hello! I am your **Candidate Auth Concierge**.\n\n• Directly type your **Username and Password** in chat to log in (e.g. `username password`)\n• Or click below to create a new candidate account:",
       actionType: "login_prompt",
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }
@@ -145,10 +145,10 @@ export default function FloatingRAGBot() {
       setIsOpen(true);
       const mode = e.detail?.mode || "login";
       if (mode === "login") {
-        addBotMessage("🔑 **Sign In to ResearchLens.ai**\n\nPlease enter your registered **Username or Email Address**:");
+        addBotMessage("**Sign In to ResearchLens.ai**\n\nPlease enter your registered **Username or Email Address**:");
         setAuthStep("awaiting_login_id");
       } else if (mode === "register") {
-        addBotMessage("✨ **Create Candidate Account**\n\nLet's get you set up! What is your **Email Address**?");
+        addBotMessage("**Create Candidate Account**\n\nLet's get you set up! What is your **Email Address**?");
         setAuthStep("awaiting_reg_email");
       }
       setTimeout(() => {
@@ -307,7 +307,7 @@ export default function FloatingRAGBot() {
       // Case: Account NOT in Database
       if (errMsg.includes("Account not found") || errMsg.includes("404")) {
         addBotMessage(
-          `❌ **No Account Found in Database!**\n\nNo candidate account exists for \`${idToUse}\` in the database.\n\nPlease create an account first:`,
+          `**No Account Found in Database!**\n\nNo candidate account exists for \`${idToUse}\` in the database.\n\nPlease create an account first:`,
           "suggest_create",
           idToUse
         );
@@ -324,7 +324,7 @@ export default function FloatingRAGBot() {
         setLockoutRemaining(180);
         setFailedAttempts(3);
         addBotMessage(
-          `🔒 **Security Lockout Activated!**\n\n3 consecutive failed login attempts detected. Rate limiting has locked authentication for **3 minutes** (180s). Please wait for the timer to expire.`,
+          `**Security Lockout Activated!**\n\n3 consecutive failed login attempts detected. Rate limiting has locked authentication for **3 minutes** (180s). Please wait for the timer to expire.`,
           "lockout"
         );
         setAuthStep("idle");
@@ -340,14 +340,14 @@ export default function FloatingRAGBot() {
         localStorage.setItem("candidate_auth_lockout_until", lockoutExpiry.toString());
         setLockoutRemaining(180);
         addBotMessage(
-          `🔒 **Maximum Attempts Exceeded!**\n\nYou have entered an incorrect password 3 times. Your account has been temporarily locked for **3 minutes**.`,
+          `**Maximum Attempts Exceeded!**\n\nYou have entered an incorrect password 3 times. Your account has been temporarily locked for **3 minutes**.`,
           "lockout"
         );
         setAuthStep("idle");
       } else {
         const triesLeft = 3 - newAttempts;
         addBotMessage(
-          `⚠️ **Incorrect Password!**\n\nPassword did not match. You have **${triesLeft} attempt(s)** remaining before a 3-minute lockout.\n\nPlease enter the correct password for \`${idToUse}\`:`
+          `**Incorrect Password!**\n\nPassword did not match. You have **${triesLeft} attempt(s)** remaining before a 3-minute lockout.\n\nPlease enter the correct password for \`${idToUse}\`:`
         );
         setPendingIdentifier(idToUse);
         setAuthStep("awaiting_login_pwd");
@@ -392,7 +392,7 @@ export default function FloatingRAGBot() {
       }, 1200);
 
     } catch (err: any) {
-      addBotMessage(`❌ **Registration Failed:** ${err.message || "Failed to create account"}.\n\nTry entering a different email:`);
+      addBotMessage(`**Registration Failed:** ${err.message || "Failed to create account"}.\n\nTry entering a different email:`);
       setAuthStep("awaiting_reg_email");
     } finally {
       setLoading(false);
@@ -406,7 +406,7 @@ export default function FloatingRAGBot() {
 
     // Check 3-minute lockout
     if (lockoutRemaining > 0) {
-      addBotMessage(`⏳ **Account Locked!** Please wait **${formatTimer(lockoutRemaining)}** before making another attempt.`);
+      addBotMessage(`**Account Locked!** Please wait **${formatTimer(lockoutRemaining)}** before making another attempt.`);
       setInputVal("");
       return;
     }
@@ -429,7 +429,7 @@ export default function FloatingRAGBot() {
     // 1. Check Security Guardrail: forbid asking for passwords
     if (checkPasswordLeakAttempt(rawText)) {
       addBotMessage(
-        "🔒 **Security Guardrail Enforced:**\n\nUser passwords and authentication credentials are securely encrypted under workspace isolation. System policy strictly prohibits disclosing credentials or private account data."
+        "**Security Guardrail Enforced:**\n\nUser passwords and authentication credentials are securely encrypted under workspace isolation. System policy strictly prohibits disclosing credentials or private account data."
       );
       return;
     }
@@ -440,13 +440,13 @@ export default function FloatingRAGBot() {
     const oneShot = parseOneShotCredentials(rawText);
     if (oneShot && authStep === "idle") {
       setLoading(true);
-      addBotMessage(`🔍 Checking database for \`${oneShot.identifier}\`...`);
+      addBotMessage(`Checking database for \`${oneShot.identifier}\`...`);
       // First check if user exists in database!
       const userCheck = await checkUserInDB(oneShot.identifier);
       if (!userCheck.exists) {
         setLoading(false);
         addBotMessage(
-          `❌ **No Account Found in Database!**\n\nNo candidate account found for \`${oneShot.identifier}\` in the database.\n\n👉 Please create an account first:`,
+          `**No Account Found in Database!**\n\nNo candidate account found for \`${oneShot.identifier}\` in the database.\n\nPlease create an account first:`,
           "suggest_create",
           oneShot.identifier
         );
@@ -459,21 +459,21 @@ export default function FloatingRAGBot() {
 
     // 3. User says "login" or wants to start login flow
     if (lower === "login" || lower === "sign in" || lower === "signin" || lower === "log in") {
-      addBotMessage("🔑 Please enter your registered **Username or Email Address**:");
+      addBotMessage("Please enter your registered **Username or Email Address**:");
       setAuthStep("awaiting_login_id");
       return;
     }
 
     // 4. User says "register" or "create account"
     if (lower === "register" || lower === "signup" || lower === "sign up" || lower === "create account" || lower === "account banana hai") {
-      addBotMessage("✨ Excellent! Let's create your candidate account.\n\nFirst, enter your **Email Address**:");
+      addBotMessage("Excellent! Let's create your candidate account.\n\nFirst, enter your **Email Address**:");
       setAuthStep("awaiting_reg_email");
       return;
     }
 
     // 5. User accepts recommended account creation ("yes", "ha", "create")
     if ((lower === "yes" || lower === "ha" || lower === "haan" || lower === "create" || lower.includes("account bana")) && authStep === "idle") {
-      addBotMessage("✨ Great! What is your **Email Address**?");
+      addBotMessage("Great! What is your **Email Address**?");
       setAuthStep("awaiting_reg_email");
       return;
     }
@@ -485,14 +485,14 @@ export default function FloatingRAGBot() {
     // LOGIN STEP 1: User provides Username/Email
     if (authStep === "awaiting_login_id") {
       setLoading(true);
-      addBotMessage(`🔍 Checking database for \`${rawText}\`...`);
+      addBotMessage(`Checking database for \`${rawText}\`...`);
       const check = await checkUserInDB(rawText);
       setLoading(false);
 
       if (!check.exists) {
         // STRICT USER REQUIREMENT: IF NOT IN DATABASE, DO NOT ASK PASSWORD!
         addBotMessage(
-          `❌ **No Account Found in Database!**\n\nNo candidate account exists for \`${rawText}\` in the database.\n\n👉 Please create an account first or try with your registered email:`,
+          `**No Account Found in Database!**\n\nNo candidate account exists for \`${rawText}\` in the database.\n\nPlease create an account first or try with your registered email:`,
           "suggest_create",
           rawText
         );
@@ -502,7 +502,7 @@ export default function FloatingRAGBot() {
 
       // Candidate exists in Neon DB -> Now ask for password
       setPendingIdentifier(rawText);
-      addBotMessage(`✅ Account found for **${check.full_name || rawText}**!\n\nPlease enter your **Password**:`);
+      addBotMessage(`Account found for **${check.full_name || rawText}**!\n\nPlease enter your **Password**:`);
       setAuthStep("awaiting_login_pwd");
       return;
     }
@@ -518,13 +518,13 @@ export default function FloatingRAGBot() {
     // REGISTRATION STEP 1: User provides Email
     if (authStep === "awaiting_reg_email") {
       setLoading(true);
-      addBotMessage(`🔍 Checking if \`${rawText}\` is already registered...`);
+      addBotMessage(`Checking if \`${rawText}\` is already registered...`);
       const check = await checkUserInDB(rawText);
       setLoading(false);
 
       if (check.exists) {
         addBotMessage(
-          `⚠️ Email \`${rawText}\` already exists in the database!\n\nYou can log in directly using this account:`,
+          `Email \`${rawText}\` already exists in the database!\n\nYou can log in directly using this account:`,
           "suggest_login",
           rawText
         );
@@ -534,7 +534,7 @@ export default function FloatingRAGBot() {
       }
 
       setPendingEmail(rawText);
-      addBotMessage(`✅ Email verified! Now please enter your **Full Name / Username**:`);
+      addBotMessage(`Email verified! Now please enter your **Full Name / Username**:`);
       setAuthStep("awaiting_reg_name");
       return;
     }
@@ -554,7 +554,7 @@ export default function FloatingRAGBot() {
       const pwdEval = evaluatePasswordRequirements(rawText);
       if (!pwdEval.isValid) {
         addBotMessage(
-          `⚠️ **Password Requirements Not Met!** (${pwdEval.passedCount}/${pwdEval.totalCount} criteria satisfied)\n\nYour password must fulfill the security policy to ensure your candidate data is safeguarded. Please check the requirements below and try again:`,
+          `**Password Requirements Not Met!** (${pwdEval.passedCount}/${pwdEval.totalCount} criteria satisfied)\n\nYour password must fulfill the security policy to ensure your candidate data is safeguarded. Please check the requirements below and try again:`,
           "pwd_requirements",
           undefined,
           pwdEval.requirements
@@ -570,7 +570,7 @@ export default function FloatingRAGBot() {
 
     // General Fallback
     addBotMessage(
-      "🤖 I am your **Candidate Auth Concierge**.\n\nYou can:\n• Enter `login <email> <password>` directly\n• Type **'login'** to sign in\n• Type **'create account'** to register."
+      "I am your **Candidate Auth Concierge**.\n\nYou can:\n• Enter `login <email> <password>` directly\n• Type **'login'** to sign in\n• Type **'create account'** to register."
     );
   };
 
@@ -578,10 +578,10 @@ export default function FloatingRAGBot() {
   const handleStartRegisterWithSuggested = (suggestedId?: string) => {
     if (suggestedId && suggestedId.includes("@")) {
       setPendingEmail(suggestedId);
-      addBotMessage(`✨ Creating account for \`${suggestedId}\`.\n\nPlease enter your **Full Name / Username**:`);
+      addBotMessage(`Creating account for \`${suggestedId}\`.\n\nPlease enter your **Full Name / Username**:`);
       setAuthStep("awaiting_reg_name");
     } else {
-      addBotMessage("✨ Let's create your candidate account! What is your **Email Address**?");
+      addBotMessage("Let's create your candidate account! What is your **Email Address**?");
       setAuthStep("awaiting_reg_email");
     }
   };
@@ -595,7 +595,7 @@ export default function FloatingRAGBot() {
       {
         id: "reset-init",
         sender: "bot",
-        text: "👋 Chat reset! How can I assist you?\n\n• Enter your **username and password** in chat to log in\n• Or click below to create a new candidate account:",
+        text: "Chat reset! How can I assist you?\n\n• Enter your **username and password** in chat to log in\n• Or click below to create a new candidate account:",
         actionType: "login_prompt",
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }

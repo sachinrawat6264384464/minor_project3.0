@@ -616,16 +616,16 @@ export default function WhyYouNeedThisPlatform() {
               {comparisonData.map((item, idx) => (
                 <div 
                   key={idx} 
-                  className="p-3 sm:p-3.5 rounded-xl bg-transparent border border-rose-500/35 hover:bg-rose-500/10 transition-colors flex items-start gap-3 shadow-sm"
+                  className="p-3 sm:p-3.5 rounded-xl bg-gradient-to-br from-red-950/90 via-rose-950/80 to-red-900/75 border border-red-500/60 hover:bg-red-900/85 transition-colors flex items-start gap-3 shadow-[0_4px_20px_rgba(239,68,68,0.14)]"
                 >
-                  <div className="w-5 h-5 rounded-full bg-rose-500/30 text-rose-200 border border-rose-400/70 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-bold shadow-sm">
+                  <div className="w-5 h-5 rounded-full bg-red-500/35 text-red-100 border border-red-400/80 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-bold shadow-sm">
                     ✕
                   </div>
                   <div>
                     <span className="text-xs sm:text-[13px] font-bold text-white block mb-0.5">
                       {item.metric}
                     </span>
-                    <span className="text-xs text-rose-100 font-medium leading-relaxed block">
+                    <span className="text-xs text-red-100/95 font-medium leading-relaxed block">
                       {item.bad}
                     </span>
                   </div>
@@ -633,7 +633,7 @@ export default function WhyYouNeedThisPlatform() {
               ))}
             </div>
 
-            {/* The New Way: Transparent Card with Emerald Border */}
+            {/* The New Way: Green Background Cards with Emerald Border */}
             <div className="space-y-3 pt-5 md:pt-0 pl-0 md:pl-6">
               <div className="flex items-center gap-2 text-emerald-400 font-extrabold text-xs sm:text-sm uppercase font-mono mb-3">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
@@ -643,16 +643,16 @@ export default function WhyYouNeedThisPlatform() {
               {comparisonData.map((item, idx) => (
                 <div 
                   key={idx} 
-                  className="p-3 sm:p-3.5 rounded-xl bg-transparent border border-emerald-500/35 hover:bg-emerald-500/10 transition-colors flex items-start gap-3 shadow-sm"
+                  className="p-3 sm:p-3.5 rounded-xl bg-gradient-to-br from-emerald-950/90 via-green-950/80 to-emerald-900/75 border border-emerald-500/60 hover:bg-emerald-900/85 transition-colors flex items-start gap-3 shadow-[0_4px_20px_rgba(16,185,129,0.14)]"
                 >
-                  <div className="w-5 h-5 rounded-full bg-emerald-500/30 text-emerald-200 border border-emerald-400/70 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-bold shadow-sm">
+                  <div className="w-5 h-5 rounded-full bg-emerald-500/35 text-emerald-100 border border-emerald-400/80 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-bold shadow-sm">
                     ✓
                   </div>
                   <div>
                     <span className="text-xs sm:text-[13px] font-bold text-white block mb-0.5">
                       {item.metric}
                     </span>
-                    <span className="text-xs text-emerald-100 font-medium leading-relaxed block">
+                    <span className="text-xs text-emerald-100/95 font-medium leading-relaxed block">
                       {item.good}
                     </span>
                   </div>

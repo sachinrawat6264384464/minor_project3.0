@@ -124,16 +124,6 @@ export default function LandingPage() {
         </section>
 
       <footer className="relative z-10 bg-transparent pt-12 sm:pt-20 pb-28 sm:pb-36 px-4 sm:px-6 md:px-12 text-slate-400 text-xs font-mono">
-        <div className="max-w-5xl mx-auto text-center mb-10 sm:mb-16">
-          <h2 className="text-[28px] sm:text-5xl md:text-7xl lg:text-8xl font-black uppercase tracking-tight text-white font-sans mb-3 sm:mb-4 leading-[1.05] break-words">
-            RESEARCHLENS.AI
-          </h2>
-
-          <p className="text-slate-400 text-xs sm:text-base md:text-lg max-w-3xl mx-auto font-sans leading-relaxed">
-            Discover relevant literature, extract structured paper insights, identify research gaps with verified evidence, and export academic reports.
-          </p>
-        </div>
-
         <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 mb-10 pt-10 border-t border-white/10">
           <div>
             <Link href="/" className="inline-block mb-3">

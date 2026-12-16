@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     PAPERSWITHCODE_API_KEY: Optional[str] = None
 
     # Models & AI Providers
-    AI_PROVIDER: str = "openai"  # "openai" | "gemini" | "groq" | "ollama"
+    AI_PROVIDER: str = "openai"  # "openai" | "gemini" | "groq" | "ollama" | "cloudflare"
     OPENAI_API_KEY: Optional[str] = None
     LLM_MODEL: str = "gpt-4o-mini"
     OPENAI_MODEL: str = "gpt-4o-mini"
@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     # Groq (Ultra-fast free LLaMA 3.3)
     GROQ_API_KEY: Optional[str] = None
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
+
+    # Cloudflare Workers AI (Free tier: 10,000 Neurons/day)
+    CLOUDFLARE_ACCOUNT_ID: Optional[str] = None
+    CLOUDFLARE_API_TOKEN: Optional[str] = None
+    CLOUDFLARE_MODEL: str = "@cf/meta/llama-3.1-8b-fast-v2"
 
     # Ollama
     OLLAMA_BASE_URL: str = "http://localhost:11434"

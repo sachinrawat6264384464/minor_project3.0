@@ -6,7 +6,7 @@ import threading
 import httpx
 from app.core.config import settings
 
-VALID_PROVIDERS = {"openai", "gemini", "groq", "ollama"}
+VALID_PROVIDERS = {"openai", "gemini", "groq", "ollama", "cloudflare"}
 
 
 class LLMProviderError(RuntimeError):
@@ -28,6 +28,9 @@ class LLMService:
         self.gemini_model = settings.GEMINI_MODEL
         self.groq_api_key = settings.GROQ_API_KEY
         self.groq_model = settings.GROQ_MODEL
+        self.cloudflare_account_id = settings.CLOUDFLARE_ACCOUNT_ID
+        self.cloudflare_api_token = settings.CLOUDFLARE_API_TOKEN
+        self.cloudflare_model = settings.CLOUDFLARE_MODEL
         self.ollama_base_url = settings.OLLAMA_BASE_URL
         self.ollama_model = settings.OLLAMA_MODEL
 
@@ -81,6 +84,13 @@ class LLMService:
                 "active": current == "groq",
                 "configured": bool(self.groq_api_key),
                 "model": self.groq_model
+            },
+            {
+                "id": "cloudflare",
+                "name": "Cloudflare Workers AI (LLaMA-3.1-8B Free Tier)",
+                "active": current == "cloudflare",
+                "configured": bool(self.cloudflare_account_id and self.cloudflare_api_token),
+                "model": self.cloudflare_model
             },
             {
                 "id": "ollama",
@@ -145,6 +155,8 @@ class LLMService:
                 translated = await self._call_gemini(sys_p, usr_p)
             elif target_provider == "groq" and self.groq_api_key:
                 translated = await self._call_groq(sys_p, usr_p)
+            elif target_provider == "cloudflare" and self.cloudflare_account_id and self.cloudflare_api_token:
+                translated = await self._call_cloudflare(sys_p, usr_p, max_tokens=45)
             elif target_provider == "openai" and self.openai_api_key:
                 from openai import AsyncOpenAI
                 client = AsyncOpenAI(api_key=self.openai_api_key)
@@ -251,12 +263,19 @@ class LLMService:
         ordered_providers: List[str] = []
         if target_provider in VALID_PROVIDERS:
             ordered_providers.append(target_provider)
-        for fallback_p in ("gemini", "groq", "openai"):
+        for fallback_p in ("cloudflare", "gemini", "groq", "openai"):
             if fallback_p not in ordered_providers:
                 ordered_providers.append(fallback_p)
 
         for prov in ordered_providers:
-            if prov == "gemini" and self.gemini_api_key:
+            if prov == "cloudflare" and self.cloudflare_account_id and self.cloudflare_api_token:
+                try:
+                    cf_res = await self._call_cloudflare(system_prompt, user_prompt)
+                    if cf_res:
+                        return {"answer": cf_res, "provider": "cloudflare"}
+                except Exception as e:
+                    print(f"Cloudflare Workers AI call error: {e}. Trying fallback.")
+            elif prov == "gemini" and self.gemini_api_key:
                 try:
                     gemini_res = await self._call_gemini(system_prompt, user_prompt)
                     if gemini_res:
@@ -325,6 +344,8 @@ class LLMService:
             return bool(self.gemini_api_key)
         if target == "groq":
             return bool(self.groq_api_key)
+        if target == "cloudflare":
+            return bool(self.cloudflare_account_id and self.cloudflare_api_token)
         if target == "ollama":
             return bool(self.ollama_base_url)
         return False
@@ -335,6 +356,8 @@ class LLMService:
             return self.gemini_model
         if target == "groq":
             return self.groq_model
+        if target == "cloudflare":
+            return self.cloudflare_model
         if target == "ollama":
             return self.ollama_model
         return self.openai_model
@@ -463,6 +486,44 @@ class LLMService:
             except Exception as exc:
                 raise LLMProviderError(f"Groq structured generation failed: {type(exc).__name__}") from exc
 
+        if target_provider == "cloudflare":
+            if not self.cloudflare_account_id or not self.cloudflare_api_token:
+                raise LLMProviderError(
+                    "Cloudflare provider selected but CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN is not configured.",
+                    retryable=False,
+                )
+            url = f"https://api.cloudflare.com/client/v4/accounts/{self.cloudflare_account_id.strip()}/ai/run/{self.cloudflare_model.strip()}"
+            headers = {
+                "Authorization": f"Bearer {self.cloudflare_api_token.strip()}",
+                "Content-Type": "application/json",
+            }
+            payload = {
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0.0,
+                "max_tokens": 2048,
+                "response_format": {"type": "json_object"},
+            }
+            try:
+                async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+                    resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 400 and "response_format" in (resp.text or "").lower():
+                        payload.pop("response_format", None)
+                        resp = await client.post(url, headers=headers, json=payload)
+                if resp.status_code != 200:
+                    raise LLMProviderError(
+                        f"Cloudflare HTTP {resp.status_code}",
+                        retryable=resp.status_code not in (401, 403),
+                    )
+                raw = self._extract_cloudflare_text(resp.json())
+                return self._parse_json_payload(raw), "cloudflare", self.cloudflare_model
+            except LLMProviderError:
+                raise
+            except Exception as exc:
+                raise LLMProviderError(f"Cloudflare structured generation failed: {type(exc).__name__}") from exc
+
         # Ollama local provider (serialize slot access, keep model warm, allow local inference budget)
         url = f"{self.ollama_base_url.rstrip('/')}/api/generate"
         payload = {
@@ -538,6 +599,46 @@ class LLMService:
             else:
                 print(f"Groq API returned {resp.status_code}: {resp.text}")
                 return None
+
+    @staticmethod
+    def _extract_cloudflare_text(data: Dict[str, Any]) -> str:
+        """Extract assistant text cleanly from both Cloudflare /ai/run and OpenAI-style responses."""
+        if not isinstance(data, dict):
+            return ""
+        if "choices" in data and data["choices"]:
+            return (data["choices"][0].get("message") or {}).get("content") or ""
+        result = data.get("result") or {}
+        if isinstance(result, dict):
+            if "choices" in result and result["choices"]:
+                return (result["choices"][0].get("message") or {}).get("content") or ""
+            if "response" in result and result["response"]:
+                return str(result["response"])
+        return ""
+
+    async def _call_cloudflare(self, system_prompt: str, user_prompt: str, max_tokens: int = 1024) -> Optional[str]:
+        """Call Cloudflare Workers AI native /ai/run endpoint."""
+        if not self.cloudflare_account_id or not self.cloudflare_api_token:
+            return None
+        url = f"https://api.cloudflare.com/client/v4/accounts/{self.cloudflare_account_id.strip()}/ai/run/{self.cloudflare_model.strip()}"
+        headers = {
+            "Authorization": f"Bearer {self.cloudflare_api_token.strip()}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.2,
+            "max_tokens": max_tokens,
+        }
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(url, headers=headers, json=payload)
+            if resp.status_code == 200:
+                text = self._extract_cloudflare_text(resp.json())
+                return text or None
+            print(f"Cloudflare Workers AI returned {resp.status_code}: {resp.text}")
+            return None
 
     async def _call_ollama(self, system_prompt: str, user_prompt: str, max_tokens: int = 550) -> Optional[str]:
         """Call local Ollama REST /api/chat endpoint so chat templates & multilingual rules work cleanly."""

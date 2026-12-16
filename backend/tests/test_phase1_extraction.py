@@ -737,3 +737,89 @@ def test_all_four_provider_structured_json_contracts(monkeypatch):
             llm_service.groq_api_key,
             llm_service.ollama_base_url,
         ) = orig_keys
+
+
+def test_cloudflare_provider_structured_json_and_grounded_chat(monkeypatch):
+    import asyncio
+    import httpx
+    from app.services.llm_service import VALID_PROVIDERS
+
+    assert "cloudflare" in VALID_PROVIDERS
+
+    orig_cf = (
+        llm_service.cloudflare_account_id,
+        llm_service.cloudflare_api_token,
+        llm_service.cloudflare_model,
+    )
+
+    class _FakeResp:
+        def __init__(self, status_code, payload, text=""):
+            self.status_code = status_code
+            self._payload = payload
+            self.text = text
+
+        def json(self):
+            return self._payload
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            assert "api.cloudflare.com/client/v4/accounts/acc-123/ai/run/@cf/meta/llama-3.1-8b-fast-v2" in url
+            assert headers["Authorization"] == "Bearer cf-tok"
+            if json.get("temperature") == 0.0:
+                return _FakeResp(200, {"result": {"choices": [{"message": {"content": '{"objective":{"status":"not_found"}}'}}]}})
+            return _FakeResp(200, {"result": {"response": "Grounded Cloudflare reply [Source 1]."}})
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    try:
+        llm_service.cloudflare_account_id = "acc-123"
+        llm_service.cloudflare_api_token = "cf-tok"
+        llm_service.cloudflare_model = "@cf/meta/llama-3.1-8b-fast-v2"
+
+        assert llm_service.has_configured_provider("cloudflare") is True
+        assert llm_service.get_model_name("cloudflare") == "@cf/meta/llama-3.1-8b-fast-v2"
+
+        res_json, prov_used, model_used = asyncio.run(
+            llm_service.generate_structured_json("JSON sys", "usr", provider_override="cloudflare")
+        )
+        assert prov_used == "cloudflare"
+        assert model_used == "@cf/meta/llama-3.1-8b-fast-v2"
+        assert res_json["objective"]["status"] == "not_found"
+
+        chat_res = asyncio.run(
+            llm_service.generate_grounded_answer(
+                query="What is the objective of this paper?",
+                retrieved_passages=[{
+                    "paper": {"title": "Test Paper"},
+                    "page_number": 1,
+                    "section_name": "Abstract",
+                    "paragraph_number": 1,
+                    "content": "The objective of this paper is structured extraction.",
+                    "dense_score": 0.85,
+                    "sparse_score": 0.4,
+                }],
+                provider_override="cloudflare",
+            )
+        )
+        assert chat_res["provider"] == "cloudflare"
+        assert "Grounded Cloudflare reply" in chat_res["answer"]
+
+        llm_service.cloudflare_api_token = None
+        assert llm_service.has_configured_provider("cloudflare") is False
+        with pytest.raises(LLMProviderError) as err:
+            asyncio.run(llm_service.generate_structured_json("sys", "usr", provider_override="cloudflare"))
+        assert err.value.retryable is False
+    finally:
+        (
+            llm_service.cloudflare_account_id,
+            llm_service.cloudflare_api_token,
+            llm_service.cloudflare_model,
+        ) = orig_cf

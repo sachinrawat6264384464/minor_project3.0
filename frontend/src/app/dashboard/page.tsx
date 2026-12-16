@@ -205,7 +205,7 @@ export default function DashboardPage() {
       {/* Create Project Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-royal-border max-h-[90vh] overflow-y-auto">
+          <div className="bg-white text-black rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-royal-border max-h-[90vh] overflow-y-auto">
             <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-4">Create New Research Project</h3>
             
             <form onSubmit={handleCreateProject} className="space-y-4">
@@ -217,7 +217,7 @@ export default function DashboardPage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. LLM Reasoning Bottlenecks in Medical QA"
-                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none focus:border-royal-600 focus:ring-2 focus:ring-royal-100"
+                  className="w-full px-3.5 py-2 text-sm bg-white text-black placeholder:text-slate-400 border border-slate-300 rounded-xl outline-none focus:border-royal-600 focus:ring-2 focus:ring-royal-100"
                 />
               </div>
 
@@ -229,7 +229,7 @@ export default function DashboardPage() {
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   placeholder="e.g. Natural Language Processing"
-                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none focus:border-royal-600 focus:ring-2 focus:ring-royal-100"
+                  className="w-full px-3.5 py-2 text-sm bg-white text-black placeholder:text-slate-400 border border-slate-300 rounded-xl outline-none focus:border-royal-600 focus:ring-2 focus:ring-royal-100"
                 />
               </div>
 
@@ -240,7 +240,7 @@ export default function DashboardPage() {
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder="What core scientific hypothesis are you investigating?"
-                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none focus:border-royal-600 focus:ring-2 focus:ring-royal-100"
+                  className="w-full px-3.5 py-2 text-sm bg-white text-black placeholder:text-slate-400 border border-slate-300 rounded-xl outline-none focus:border-royal-600 focus:ring-2 focus:ring-royal-100"
                 />
               </div>
 

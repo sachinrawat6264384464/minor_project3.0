@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
@@ -71,10 +72,10 @@ export default function ResearchGapPage() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-canvas">
+    <div className="flex h-[100dvh] overflow-hidden bg-canvas">
       <Sidebar projectId={projectId} />
 
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-y-auto">
         <Navbar />
 
         <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
@@ -94,12 +95,23 @@ export default function ResearchGapPage() {
             </button>
           </div>
 
-          {/* Scope Explanation Banner */}
-          <div className="mb-6 p-4 rounded-xl bg-blue-50/80 border border-blue-200 text-xs text-slate-700 leading-relaxed">
-            <strong className="text-royal-800">How 9-Stage Gap Analysis Works (Scope):</strong>{" "}
-            Research Gap Finder analyzes <strong>all papers saved in this entire workspace together</strong>{" "}
-            (cross-paper synthesis across your workspace&apos;s structured extractions, indexed PDF chunks, and global OpenAlex counter-evidence — not just a single individual paper).
-            To analyze a specific paper subset, keep only those papers in the workspace.
+          {/* Scope & 9-Stage Pipeline Clarification Banner */}
+          <div className="mb-6 p-4 rounded-xl bg-blue-50/80 border border-blue-200 text-xs text-slate-700 leading-relaxed space-y-2">
+            <div>
+              <strong className="text-royal-800">What &ldquo;9-Stage Gap Analysis&rdquo; Means:</strong>{" "}
+              &ldquo;9-Stage&rdquo; refers to the <strong>9 internal verification steps</strong> (scope, paper collection, structured extraction lookup, cross-paper matrix, gap synthesis, global counter-evidence check, excerpt verification, confidence scoring, and persistence) — <strong>not 9 gap cards</strong>. It synthesizes <strong>all saved papers in this workspace together</strong> and outputs typically <strong>2–4 evidence-verified cross-paper gaps</strong> below.
+            </div>
+            <div className="pt-1 border-t border-blue-200/70 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-600">
+                Looking for each paper&apos;s <strong>9 Research Dimensions</strong> (Objective, Problem Statement, Methodology, Models, Datasets, Metrics, Results, Limitations, Future Work)?
+              </span>
+              <Link
+                href={`/workspace/${projectId}`}
+                className="px-3 py-1 rounded-lg bg-white border border-blue-300 text-royal-700 font-bold hover:bg-blue-100/60 transition shrink-0"
+              >
+                Open Workspace Papers
+              </Link>
+            </div>
           </div>
 
           {analysis?.status === "FAILED" && (
@@ -124,6 +136,14 @@ export default function ResearchGapPage() {
           )}
 
           {/* Candidate Gaps List */}
+          {analysis && analysis.candidate_gaps.length > 0 && (
+            <div className="mb-3 flex items-center justify-between text-xs text-slate-600">
+              <span className="font-bold text-slate-800">
+                Showing {analysis.candidate_gaps.length} Evidence-Verified Research Gap(s)
+              </span>
+              <span className="text-[11px] text-slate-500">Scroll down to view all gap cards</span>
+            </div>
+          )}
           <div className="space-y-6">
             {analysis?.candidate_gaps.map((gap) => {
               const currentTab = activeEvidenceTab[gap.id] || "supporting";

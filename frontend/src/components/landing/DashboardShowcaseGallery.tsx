@@ -162,8 +162,8 @@ export default function DashboardShowcaseGallery() {
           </p>
         </div>
 
-        {/* Dynamic Selector Tabs (Sci-Fi Black & White HUD Pills) */}
-        <div className="flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
+        {/* Dynamic Selector Tabs (Swipeable strip on iPhone, wrapped HUD Pills on desktop) */}
+        <div className="flex items-center justify-start sm:justify-center gap-2 sm:gap-3 sm:flex-wrap overflow-x-auto pb-1">
           {DASHBOARD_MODULES.map((mod) => {
             const Icon = mod.icon;
             const isActive = mod.id === activeTab;
@@ -172,7 +172,7 @@ export default function DashboardShowcaseGallery() {
               <button
                 key={mod.id}
                 onClick={() => setActiveTab(mod.id)}
-                className={`relative px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-mono font-bold transition-all flex items-center gap-1.5 sm:gap-2 border ${
+                className={`relative shrink-0 px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-mono font-bold transition-all flex items-center gap-1.5 sm:gap-2 border ${
                   isActive
                     ? "bg-white text-black border-white shadow-[0_0_25px_rgba(255,255,255,0.5)] scale-[1.02]"
                     : "bg-black text-neutral-300 border-white/25 hover:border-white hover:text-white"
@@ -207,7 +207,7 @@ export default function DashboardShowcaseGallery() {
           <span className="absolute top-1/2 -right-[8px] -translate-y-1/2 w-3 h-[2px] bg-white pointer-events-none" />
 
           {/* Top HUD Telemetry Status Strip */}
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-white border-b border-white/15 pb-3 mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-widest text-white border-b border-white/15 pb-3 mb-5 sm:mb-6">
             <span className="font-extrabold flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
               SYSTEM CORE // {activeModule.code}

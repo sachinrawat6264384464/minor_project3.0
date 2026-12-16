@@ -1,37 +1,28 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import Image from "next/image";
+import { useRef, useEffect } from "react";
 import Link from "next/link";
 import { motion, useInView } from "framer-motion";
 import { 
   Sparkles, 
   ShieldCheck, 
-  BookOpen, 
   CheckCircle2, 
   XCircle, 
-  ArrowRight, 
   Search, 
-  Cpu, 
-  Database, 
   Zap, 
   Clock, 
   FileText, 
   Target,
   Layers,
   Award,
-  Eye,
-  SlidersHorizontal,
-  Flame
+  AlertCircle,
+  TrendingUp
 } from "lucide-react";
 
 export default function WhyYouNeedThisPlatform() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const isInView = useInView(sectionRef, { once: false, amount: 0.2 });
-
-  // State to toggle/override the cinematic B&W filter manually if desired
-  const [isFilterColor, setIsFilterColor] = useState(false);
 
   // 3D Canvas Animation in High-Tech Dark / Cosmic Mode
   useEffect(() => {
@@ -328,7 +319,7 @@ export default function WhyYouNeedThisPlatform() {
   return (
     <div 
       ref={sectionRef}
-      className="relative w-full py-12 sm:py-24 px-4 sm:px-6 md:px-12 bg-transparent text-white font-sans overflow-hidden select-none"
+      className="relative w-full pt-10 pb-12 sm:py-24 px-4 sm:px-6 md:px-12 bg-transparent text-white font-sans overflow-hidden select-none"
     >
       {/* 3D Perspective Grid Floor on bottom */}
       <div className="absolute inset-x-0 bottom-0 h-[280px] sm:h-[380px] perspective-grid-floor opacity-30 pointer-events-none z-0" />
@@ -355,22 +346,6 @@ export default function WhyYouNeedThisPlatform() {
             Har saal hazaron research papers sirf isliye reject ho jaate hain kyunki unka literature review purana hota hai ya unhone aisi problem pick kar li hoti hai jo pehle hi solve ho chuki hai. <br className="hidden sm:inline" />
             <strong className="text-white font-bold">ResearchLens.ai</strong> aapke 3 mahine ke hardwork ko 100% verified, peer-review proof aur novel banata hai.
           </p>
-
-          {/* Filter Effect Indicator Pill */}
-          <div className="mt-5 flex items-center justify-center gap-2 text-[10px] font-mono text-slate-400">
-            <SlidersHorizontal className="w-3 h-3 text-slate-300" />
-            <span>Interactive Visual Filter:</span>
-            <button
-              onClick={() => setIsFilterColor(!isFilterColor)}
-              className={`px-2.5 py-0.5 rounded border transition-all font-bold uppercase ${
-                isFilterColor
-                  ? "bg-white text-black border-white shadow-[0_0_10px_#fff]"
-                  : "bg-white/10 text-slate-300 border-white/20 hover:text-white"
-              }`}
-            >
-              {isFilterColor ? "Vibrant Color Mode" : "Cinematic B&W (Hover for Color)"}
-            </button>
-          </div>
         </div>
 
         {/* =========================================================================
@@ -396,7 +371,7 @@ export default function WhyYouNeedThisPlatform() {
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2 mb-0.5">
+                  <div className="flex items-center flex-wrap gap-2 mb-0.5">
                     <h3 className="text-sm sm:text-[15px] font-bold text-white">
                       1. 100% Verifiable Page-Number Citations
                     </h3>
@@ -418,7 +393,7 @@ export default function WhyYouNeedThisPlatform() {
                   <Target className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2 mb-0.5">
+                  <div className="flex items-center flex-wrap gap-2 mb-0.5">
                     <h3 className="text-sm sm:text-[15px] font-bold text-white">
                       2. Automated 9-Stage Research Gap Engine
                     </h3>
@@ -440,7 +415,7 @@ export default function WhyYouNeedThisPlatform() {
                   <Award className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2 mb-0.5">
+                  <div className="flex items-center flex-wrap gap-2 mb-0.5">
                     <h3 className="text-sm sm:text-[15px] font-bold text-white">
                       3. Counter-Evidence Verification (0–100% Novelty)
                     </h3>
@@ -462,7 +437,7 @@ export default function WhyYouNeedThisPlatform() {
                   <FileText className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2 mb-0.5">
+                  <div className="flex items-center flex-wrap gap-2 mb-0.5">
                     <h3 className="text-sm sm:text-[15px] font-bold text-white">
                       4. One-Click IEEEtran LaTeX & Overleaf Push
                     </h3>
@@ -481,120 +456,90 @@ export default function WhyYouNeedThisPlatform() {
         </div>
 
         {/* =========================================================================
-         * HIGH-VELOCITY IMAGE FLOW SHOWCASE (With Cinematic B&W -> Color Filter)
-         * Inspired by galloping speed, high-velocity data flow, and laser scanning
+         * CORE MISSION: PROBLEM -> SOLUTION -> IMPACT -> ONE-SENTENCE SUMMARY
          * ========================================================================= */}
-        <div className="mb-16">
-          <div className="text-center max-w-2xl mx-auto mb-8">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/10 border border-white/20 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest text-slate-300 mb-2">
-              <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-              HIGH-VELOCITY SCANNING & DYNAMIC FLOW ENGINE
+        <div className="mb-14 sm:mb-16">
+          <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-10">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/10 border border-white/20 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest text-slate-300 mb-3">
+              <Sparkles className="w-3.5 h-3.5 text-white shrink-0" />
+              PROBLEM • SOLUTION • IMPACT
             </div>
-            <h3 className="text-xl sm:text-3xl font-black text-white uppercase">
-              How The Engine Accelerates Your Discovery
+            <h3 className="text-xl sm:text-3xl font-black text-white uppercase tracking-tight">
+              From Manual Paper Overload to Verified Research Intelligence
             </h3>
-            <p className="text-xs text-slate-400 mt-2">
-              Scroll into view or hover cards to reveal vibrant color and active data scanning streams.
-            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            {/* Visual Card 1: Ingestion & Discovery Lens */}
-            <div className="relative rounded-2xl p-4 bg-transparent border border-white/20 hover:border-white/50 transition-all duration-300 group overflow-hidden">
-              
-              {/* Image Container with Dynamic Filter (No Extra Neon Light Rays) */}
-              <div className="relative w-full h-[200px] sm:h-[240px] rounded-xl overflow-hidden mb-4 border border-white/20 bg-black">
-                
-                {/* Clean Image with Cinematic Black & White / Color Transition */}
-                <div 
-                  className={`relative w-full h-full transition-all duration-700 ease-out ${
-                    isFilterColor 
-                      ? "grayscale-0 contrast-100 brightness-100 scale-105" 
-                      : "grayscale contrast-125 brightness-95 group-hover:grayscale-0 group-hover:contrast-100 group-hover:brightness-100 group-hover:scale-105"
-                  }`}
-                >
-                  <Image
-                    src="/images/researcher_insight_3d.jpg"
-                    alt="High-Velocity Academic Research Ingestion"
-                    fill
-                    className="object-cover"
-                  />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-5 sm:mb-6">
+            {/* 1. Problem */}
+            <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.03] border border-rose-500/35 hover:border-rose-400/70 transition-all flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 font-mono font-bold text-[10px] uppercase tracking-wider">
+                    01 // The Problem
+                  </span>
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
                 </div>
-
-                {/* Top Badge */}
-                <div className="absolute top-2.5 left-2.5 px-2.5 py-1 bg-black/85 backdrop-blur-md rounded-full text-[10px] font-mono font-bold text-white border border-white/30 flex items-center gap-1.5 shadow-md">
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                  Structured PDF Section Stream
-                </div>
-
-                {/* Live Speed Indicator */}
-                <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 bg-black/85 backdrop-blur-md rounded text-[10px] font-mono text-slate-200 border border-white/30 shadow-md">
-                  Speed: <span className="text-white font-bold">Fast Page Mapping</span>
-                </div>
+                <h4 className="text-base sm:text-lg font-extrabold text-white mb-2">
+                  1. Problem
+                </h4>
+                <p className="text-xs sm:text-[13px] text-slate-200 leading-relaxed font-normal">
+                  Researchers waste days manually reading multiple research papers, identifying research methodologies, comparing findings, and extracting information. Existing AI tools can also generate incorrect or unverifiable citations and answers.
+                </p>
               </div>
-
-              {/* Text Info (High-Contrast & Highly Legible) */}
-              <h4 className="text-base sm:text-lg font-bold text-white mb-1.5 flex items-center justify-between">
-                <span>Multi-Strategy Structural Extraction</span>
-                <Sparkles className="w-4 h-4 text-cyan-400" />
-              </h4>
-              <p className="text-xs sm:text-sm text-slate-100 leading-relaxed font-normal">
-                Automatically indexes Abstract, Methodology, Findings, and Limitations. Preserves paragraph hierarchy and exact page boundaries for effortless citation lookup.
-              </p>
             </div>
 
-            {/* Visual Card 2: Novelty Shield & Verification Grid */}
-            <div className="relative rounded-2xl p-4 bg-transparent border border-white/20 hover:border-white/50 transition-all duration-300 group overflow-hidden">
-              
-              {/* Image Container with Dynamic Filter (No Extra Neon Light Rays) */}
-              <div className="relative w-full h-[200px] sm:h-[240px] rounded-xl overflow-hidden mb-4 border border-white/20 bg-black">
-                
-                {/* Clean Image with Cinematic Black & White / Color Transition */}
-                <div 
-                  className={`relative w-full h-full transition-all duration-700 ease-out ${
-                    isFilterColor 
-                      ? "grayscale-0 contrast-100 brightness-100 scale-105" 
-                      : "grayscale contrast-125 brightness-95 group-hover:grayscale-0 group-hover:contrast-100 group-hover:brightness-100 group-hover:scale-105"
-                  }`}
-                >
-                  <Image
-                    src="/images/novelty_shield_3d.jpg"
-                    alt="Thesis Novelty Shield & Verification Grid"
-                    fill
-                    className="object-cover"
-                  />
+            {/* 2. Solution */}
+            <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.04] border border-white/30 hover:border-white/60 transition-all flex flex-col justify-between shadow-[0_0_25px_rgba(255,255,255,0.06)]">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-white text-black font-mono font-extrabold text-[10px] uppercase tracking-wider">
+                    02 // Our Solution
+                  </span>
+                  <Zap className="w-4 h-4 text-white shrink-0" />
                 </div>
-
-                {/* Top Badge */}
-                <div className="absolute top-2.5 left-2.5 px-2.5 py-1 bg-black/85 backdrop-blur-md rounded-full text-[10px] font-mono font-bold text-white border border-white/30 flex items-center gap-1.5 shadow-md">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  Anti-Rejection Novelty Shield
-                </div>
-
-                {/* Live Speed Indicator */}
-                <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 bg-black/85 backdrop-blur-md rounded text-[10px] font-mono text-slate-200 border border-white/30 shadow-md">
-                  Corpus: <span className="text-white font-bold">250M+ Papers</span>
-                </div>
+                <h4 className="text-base sm:text-lg font-extrabold text-white mb-2">
+                  2. Solution
+                </h4>
+                <p className="text-xs sm:text-[13px] text-slate-100 leading-relaxed font-normal">
+                  ResearchLens.ai is an AI-powered research intelligence platform that allows users to discover and upload research papers, ask questions using Hybrid RAG, and automatically extract 9 key research dimensions with page-level evidence verification.
+                </p>
               </div>
-
-              {/* Text Info (High-Contrast & Highly Legible) */}
-              <h4 className="text-base sm:text-lg font-bold text-white mb-1.5 flex items-center justify-between">
-                <span>Manuscript Verification & Thesis Protection</span>
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              </h4>
-              <p className="text-xs sm:text-sm text-slate-100 leading-relaxed font-normal">
-                Cross-evaluates your proposed research questions against millions of indexed scholarly records so your thesis direction stays original and well-grounded.
-              </p>
             </div>
 
+            {/* 3. Impact */}
+            <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.03] border border-emerald-500/35 hover:border-emerald-400/70 transition-all flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-mono font-bold text-[10px] uppercase tracking-wider">
+                    03 // Real Impact
+                  </span>
+                  <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
+                </div>
+                <h4 className="text-base sm:text-lg font-extrabold text-white mb-2">
+                  3. Impact
+                </h4>
+                <p className="text-xs sm:text-[13px] text-slate-200 leading-relaxed font-normal">
+                  We reduce manual literature review effort, provide evidence-grounded answers instead of hallucinated information, and help researchers systematically understand, analyze, and organize academic research papers.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* In One Sentence Banner */}
+          <div className="p-5 sm:p-6 rounded-2xl bg-white text-black border border-white shadow-[0_0_30px_rgba(255,255,255,0.18)] text-center">
+            <span className="inline-block px-2.5 py-0.5 rounded-full bg-black text-white font-mono font-bold text-[10px] uppercase tracking-widest mb-2">
+              In One Sentence
+            </span>
+            <p className="text-sm sm:text-base md:text-lg font-extrabold tracking-tight leading-snug max-w-4xl mx-auto">
+              We are transforming manual, time-consuming academic research into an automated, structured, and evidence-verified AI research workflow.
+            </p>
           </div>
         </div>
 
         {/* =========================================================================
          * SIDE-BY-SIDE: WITHOUT VS WITH OUR PLATFORM (Enhanced High-Visibility Cards)
          * ========================================================================= */}
-        <div className="bg-transparent rounded-2xl p-5 sm:p-8 border border-white/20 mb-14">
+        <div className="bg-transparent rounded-2xl p-4 sm:p-8 border border-white/20 mb-14">
           <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-8">
             <span className="text-[11px] font-mono font-bold text-slate-300 uppercase tracking-widest block mb-1">
               THE CLEAR DIFFERENCE

@@ -24,6 +24,13 @@ from app.core.config import settings
 
 router = APIRouter()
 
+
+@router.get("/sources")
+async def get_discovery_sources(current_user: User = Depends(get_current_user)):
+    """Return configured discovery connectors so the UI can disable uncredentialed ones."""
+    return {"sources": await discovery_service.get_source_statuses()}
+
+
 @router.post("/search")
 async def search_academic_papers(
     query_in: PaperSearchQuery,

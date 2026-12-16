@@ -27,6 +27,14 @@ def init_db(db: Session) -> None:
     except Exception as e:
         print(f"PaperAnalysis migration note: {e}")
 
+    # Ensure missing relational & composite B-tree indexes exist on existing tables
+    try:
+        from app.db.migrate_btree_indexes import run_btree_index_migration
+        btree_res = run_btree_index_migration()
+        print("B-tree index migration synchronized:", btree_res.get("indexes_ensured"))
+    except Exception as e:
+        print(f"B-tree index migration note: {e}")
+
     # Safe schema migration for users table in Postgres / Neon
     if not settings.DATABASE_URL.startswith("sqlite"):
         try:

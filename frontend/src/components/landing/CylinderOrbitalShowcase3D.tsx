@@ -349,7 +349,15 @@ export default function CylinderOrbitalShowcase3D() {
   useEffect(() => {
     const updateDimensions = () => {
       const w = window.innerWidth;
-      if (w < 480) {
+      if (w < 400) {
+        setDimensions({
+          radius: 135,
+          cardWidth: 155,
+          cardHeight: 235,
+          stageHeight: 295,
+          perspective: 600
+        });
+      } else if (w < 480) {
         setDimensions({
           radius: 155,
           cardWidth: 165,
@@ -621,17 +629,17 @@ export default function CylinderOrbitalShowcase3D() {
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.94 }}
-              className="relative w-full max-w-2xl bg-black border border-white/40 p-6 md:p-8 rounded-2xl shadow-[0_0_50px_rgba(255,255,255,0.25)] text-left text-white max-h-[90vh] overflow-y-auto"
+              className="relative w-full max-w-2xl bg-black border border-white/40 p-5 sm:p-6 md:p-8 rounded-2xl shadow-[0_0_50px_rgba(255,255,255,0.25)] text-left text-white max-h-[88dvh] overflow-y-auto"
             >
               {/* Close Button */}
               <button
                 onClick={() => setSelectedDocForModal(null)}
-                className="absolute top-6 right-6 p-2 rounded-full border border-white/20 text-neutral-300 hover:text-white hover:bg-white/10 transition"
+                className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2 rounded-full border border-white/20 text-neutral-300 hover:text-white hover:bg-white/10 transition"
               >
                 <X className="w-5 h-5" />
               </button>
 
-              <div className="flex items-center gap-2 mb-2">
+              <div className="flex flex-wrap items-center gap-2 mb-2 pr-10">
                 <span className="px-2.5 py-0.5 bg-white text-black font-mono font-bold text-[10px] rounded uppercase">
                   {selectedDocForModal.category}
                 </span>

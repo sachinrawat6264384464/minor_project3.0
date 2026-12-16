@@ -8,7 +8,7 @@ class ResearchGapAnalysis(Base):
     __tablename__ = "research_gap_analyses"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    project_id = Column(String, ForeignKey("projects.id"), nullable=False)
+    project_id = Column(String, ForeignKey("projects.id"), nullable=False, index=True)
     topic = Column(String, nullable=False)
     status = Column(String, default="RUNNING")  # RUNNING, COMPLETED, FAILED
     progress = Column(Float, default=0.0)
@@ -22,7 +22,7 @@ class CandidateGap(Base):
     __tablename__ = "candidate_gaps"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    analysis_id = Column(String, ForeignKey("research_gap_analyses.id"), nullable=False)
+    analysis_id = Column(String, ForeignKey("research_gap_analyses.id"), nullable=False, index=True)
     
     title = Column(String, nullable=False)
     category = Column(String, nullable=False)  # Underexplored Question, Dataset Limitation, Baseline Gap, Inconsistent Findings, etc.
@@ -42,8 +42,8 @@ class GapEvidence(Base):
     __tablename__ = "gap_evidence"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    candidate_gap_id = Column(String, ForeignKey("candidate_gaps.id"), nullable=False)
-    paper_id = Column(String, ForeignKey("papers.id"), nullable=True)
+    candidate_gap_id = Column(String, ForeignKey("candidate_gaps.id"), nullable=False, index=True)
+    paper_id = Column(String, ForeignKey("papers.id"), nullable=True, index=True)
     
     paper_title = Column(String, nullable=False)
     page_number = Column(String, nullable=True)

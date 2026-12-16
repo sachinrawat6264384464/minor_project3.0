@@ -604,24 +604,26 @@ export default function FloatingRAGBot() {
 
   return (
     <>
-      {/* Floating Corner Trigger Button */}
-      <div className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-50">
+      {/* Floating Corner Trigger Button (Compact orb on mobile to prevent overlapping centered pills) */}
+      <div className="fixed bottom-[max(0.875rem,env(safe-area-inset-bottom))] right-3.5 sm:bottom-6 sm:right-6 z-50">
         {!isOpen && (
           <button
+            type="button"
+            aria-label="Open Auth Concierge"
             onClick={() => setIsOpen(true)}
-            className="group px-3 py-2 sm:px-4 sm:py-3 bg-black hover:bg-neutral-900 text-white border border-white/30 rounded-2xl shadow-[0_0_30px_rgba(255,255,255,0.25)] hover:shadow-[0_0_40px_rgba(255,255,255,0.5)] transition-all duration-300 flex items-center gap-2 sm:gap-3 font-sans"
+            className="group w-12 h-12 sm:w-auto sm:h-auto p-0 sm:px-4 sm:py-3 bg-black/95 hover:bg-neutral-900 text-white border border-white/35 rounded-full sm:rounded-2xl shadow-[0_0_24px_rgba(255,255,255,0.25)] hover:shadow-[0_0_40px_rgba(255,255,255,0.5)] transition-all duration-300 flex items-center justify-center sm:justify-start gap-2 sm:gap-3 font-sans backdrop-blur-md"
           >
             <div className="relative">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-white text-black flex items-center justify-center font-black text-[11px] sm:text-xs shadow-[0_0_15px_rgba(255,255,255,0.7)]">
+              <div className="w-8 h-8 rounded-full sm:rounded-xl bg-white text-black flex items-center justify-center font-black text-xs shadow-[0_0_15px_rgba(255,255,255,0.7)]">
                 AI
               </div>
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-black animate-pulse" />
+              <span className="absolute -top-0.5 -right-0.5 sm:-top-1 sm:-right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-black animate-pulse" />
             </div>
-            <div className="text-left sm:block">
-              <p className="font-extrabold text-[11px] sm:text-xs tracking-wider uppercase text-white flex items-center gap-1.5">
-                Auth Concierge <span className="hidden sm:inline text-[10px] px-1.5 py-0.2 bg-white/20 text-white rounded font-mono">LOGIN / SIGNUP</span>
+            <div className="hidden sm:block text-left">
+              <p className="font-extrabold text-xs tracking-wider uppercase text-white flex items-center gap-1.5">
+                Auth Concierge <span className="text-[10px] px-1.5 py-0.2 bg-white/20 text-white rounded font-mono">LOGIN / SIGNUP</span>
               </p>
-              <p className="hidden sm:block text-[10px] text-neutral-400 font-mono mt-0.5">CHAT TO ACCESS YOUR PANEL</p>
+              <p className="text-[10px] text-neutral-400 font-mono mt-0.5">CHAT TO ACCESS YOUR PANEL</p>
             </div>
           </button>
         )}
@@ -629,7 +631,7 @@ export default function FloatingRAGBot() {
 
       {/* Pure Conversational Chatbot Drawer */}
       {isOpen && (
-        <div className="fixed bottom-3 sm:bottom-6 right-3 left-3 sm:left-auto sm:right-6 z-50 w-auto sm:w-[440px] max-w-[460px] bg-white border border-slate-200 rounded-2xl shadow-[0_20px_60px_rgba(15,23,42,0.25)] flex flex-col h-[78vh] max-h-[600px] font-sans overflow-hidden transition-all duration-300 text-black">
+        <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-3 left-3 sm:left-auto sm:right-6 sm:bottom-6 z-50 w-auto sm:w-[440px] max-w-[460px] bg-white border border-slate-200 rounded-2xl shadow-[0_20px_60px_rgba(15,23,42,0.25)] flex flex-col h-[80dvh] max-h-[calc(100dvh-1.5rem)] sm:h-[78dvh] sm:max-h-[600px] font-sans overflow-hidden transition-all duration-300 text-black">
           
           {/* Header */}
           <div className="p-4 bg-white border-b border-slate-200 flex items-center justify-between">
@@ -893,7 +895,7 @@ export default function FloatingRAGBot() {
                   ? "Set a password..."
                   : "Type username & password, or 'login'..."
               }
-              className="flex-1 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs outline-none text-black focus:border-black transition font-mono placeholder:text-slate-400 disabled:opacity-50"
+              className="flex-1 min-w-0 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-base sm:text-xs outline-none text-black focus:border-black transition font-mono placeholder:text-slate-400 disabled:opacity-50"
             />
             <button
               type="submit"

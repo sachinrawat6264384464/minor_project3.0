@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Text, Integer, ForeignKey, DateTime, JSON
+from sqlalchemy import Column, String, Text, Integer, ForeignKey, DateTime, JSON, Index
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
 import uuid
@@ -14,8 +14,8 @@ class DocumentChunk(Base):
     __tablename__ = "document_chunks"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    paper_id = Column(String, ForeignKey("papers.id"), nullable=False)
-    project_id = Column(String, ForeignKey("projects.id"), nullable=False)
+    paper_id = Column(String, ForeignKey("papers.id"), nullable=False, index=True)
+    project_id = Column(String, ForeignKey("projects.id"), nullable=False, index=True)
     
     chunk_index = Column(Integer, nullable=False)
     content = Column(Text, nullable=False)
@@ -36,3 +36,7 @@ class DocumentChunk(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     paper = relationship("Paper", back_populates="chunks")
+
+    __table_args__ = (
+        Index("idx_document_chunks_project_paper_idx", "project_id", "paper_id", "chunk_index"),
+    )

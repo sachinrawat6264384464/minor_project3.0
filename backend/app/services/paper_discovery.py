@@ -1,5 +1,6 @@
 import httpx
 import re
+import time
 from typing import List, Dict, Any, Optional, Tuple
 import urllib.parse
 from app.core.config import settings
@@ -74,6 +75,56 @@ def parse_search_query(raw_query: str, requested_limit: Optional[int] = None) ->
 class AcademicDiscoveryService:
     def __init__(self):
         self.headers = {"User-Agent": "AI-Research-Gap-Finder/1.0 (mailto:academic@example.com)"}
+        self._serpapi_key_valid: Optional[bool] = None
+        self._serpapi_checked_at: float = 0.0
+
+    async def _is_serpapi_valid(self) -> bool:
+        key = (settings.SERPAPI_API_KEY or "").strip()
+        if not key or "your-" in key.lower() or "placeholder" in key.lower():
+            self._serpapi_key_valid = False
+            return False
+        now = time.monotonic()
+        if self._serpapi_key_valid is not None and (now - self._serpapi_checked_at) < 300:
+            return self._serpapi_key_valid
+        try:
+            async with httpx.AsyncClient(timeout=4.0) as client:
+                resp = await client.get("https://serpapi.com/account.json", params={"api_key": key})
+                self._serpapi_key_valid = resp.status_code == 200
+        except Exception:
+            self._serpapi_key_valid = False
+        self._serpapi_checked_at = now
+        return bool(self._serpapi_key_valid)
+
+    async def get_source_statuses(self) -> List[Dict[str, Any]]:
+        """Return discovery connectors with accurate runtime usability & credential status."""
+        serpapi_ok = await self._is_serpapi_valid()
+        scopus_ok = bool((settings.SCOPUS_API_KEY or "").strip())
+        s2_ok = bool((settings.SEMANTIC_SCHOLAR_API_KEY or "").strip())
+
+        return [
+            {"id": "all", "label": "All Academic Sources", "enabled": True, "reason": None},
+            {
+                "id": "serpapi",
+                "label": "Google Scholar",
+                "enabled": serpapi_ok,
+                "reason": None if serpapi_ok else "API Key Required",
+            },
+            {"id": "paperswithcode", "label": "Papers With Code", "enabled": True, "reason": None},
+            {
+                "id": "scopus",
+                "label": "Scopus",
+                "enabled": scopus_ok,
+                "reason": None if scopus_ok else "API Key Required",
+            },
+            {"id": "openalex", "label": "OpenAlex", "enabled": True, "reason": None},
+            {
+                "id": "semanticscholar",
+                "label": "Semantic Scholar",
+                "enabled": s2_ok,
+                "reason": None if s2_ok else "API Key Required",
+            },
+            {"id": "pubmed", "label": "PubMed (NCBI)", "enabled": True, "reason": None},
+        ]
 
     async def search_serpapi_google_scholar(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Search academic papers from SerpAPI Google Scholar API with fallback support."""
@@ -84,7 +135,12 @@ class AcademicDiscoveryService:
             try:
                 async with httpx.AsyncClient(timeout=10.0) as client:
                     resp = await client.get(url)
-                    if resp.status_code == 200:
+                    if resp.status_code in (401, 403):
+                        self._serpapi_key_valid = False
+                        self._serpapi_checked_at = time.monotonic()
+                    elif resp.status_code == 200:
+                        self._serpapi_key_valid = True
+                        self._serpapi_checked_at = time.monotonic()
                         data = resp.json()
                         results = data.get("organic_results", [])
                         for item in results:
@@ -464,12 +520,13 @@ class AcademicDiscoveryService:
         results = []
         per_source_limit = max(2, min(effective_limit, (effective_limit + 2) // 3))
 
-        # 1. SerpAPI Google Scholar
-        try:
-            serp_results = await self.search_serpapi_google_scholar(clean_query, limit=per_source_limit)
-            results.extend(serp_results)
-        except Exception as e:
-            print(f"SerpAPI search note: {e}")
+        # 1. SerpAPI Google Scholar (only when key is valid/configured)
+        if await self._is_serpapi_valid():
+            try:
+                serp_results = await self.search_serpapi_google_scholar(clean_query, limit=per_source_limit)
+                results.extend(serp_results)
+            except Exception as e:
+                print(f"SerpAPI search note: {e}")
 
         # 2. Papers With Code (Papers with Code repositories)
         try:
@@ -478,14 +535,15 @@ class AcademicDiscoveryService:
         except Exception as e:
             print(f"Papers With Code note: {e}")
 
-        # 3. Scopus (Elsevier peer-reviewed papers)
-        try:
-            scopus_results = await self.search_scopus(clean_query, limit=per_source_limit)
-            results.extend(scopus_results)
-        except Exception as e:
-            print(f"Scopus search note: {e}")
+        # 3. Scopus (only when SCOPUS_API_KEY is configured)
+        if (settings.SCOPUS_API_KEY or "").strip():
+            try:
+                scopus_results = await self.search_scopus(clean_query, limit=per_source_limit)
+                results.extend(scopus_results)
+            except Exception as e:
+                print(f"Scopus search note: {e}")
 
-        # 4. Fallback if still low count
+        # 4. OpenAlex (always-on open scholarly index)
         if len(results) < effective_limit:
             try:
                 openalex_results = await self.search_openalex(clean_query, limit=effective_limit - len(results))

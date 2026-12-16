@@ -114,10 +114,10 @@ export default function ResearchChatPage() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50/75">
+    <div className="flex h-[100dvh] overflow-hidden bg-slate-50/75">
       <Sidebar projectId={projectId} />
 
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-hidden">
         <Navbar />
 
         <div className="flex-1 flex flex-col lg:flex-row h-full overflow-hidden">
@@ -423,7 +423,7 @@ export default function ResearchChatPage() {
                       ? "Type your next question to queue, or click Run Now..."
                       : "Ask a research question across your saved papers..."
                   }
-                  className="flex-1 min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none bg-transparent"
+                  className="flex-1 min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 text-base sm:text-sm text-slate-900 placeholder-slate-400 outline-none bg-transparent"
                 />
 
                 {loading && inputMsg.trim() && (

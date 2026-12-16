@@ -8,7 +8,7 @@ class Report(Base):
     __tablename__ = "reports"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    project_id = Column(String, ForeignKey("projects.id"), nullable=False)
+    project_id = Column(String, ForeignKey("projects.id"), nullable=False, index=True)
     title = Column(String, nullable=False)
     report_type = Column(String, default="LITERATURE_REVIEW")  # LITERATURE_REVIEW, GAP_ANALYSIS
     content_markdown = Column(Text, nullable=False)

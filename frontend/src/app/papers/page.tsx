@@ -79,11 +79,29 @@ function parseSearchQuery(rawQuery: string, explicitLimit: number | null = null)
   };
 }
 
+interface SourceConnectorOption {
+  id: string;
+  label: string;
+  enabled: boolean;
+  reason?: string | null;
+}
+
+const DEFAULT_SOURCE_OPTIONS: SourceConnectorOption[] = [
+  { id: "all", label: "All Academic Sources", enabled: true, reason: null },
+  { id: "serpapi", label: "Google Scholar", enabled: false, reason: "API Key Required" },
+  { id: "paperswithcode", label: "Papers With Code", enabled: true, reason: null },
+  { id: "scopus", label: "Scopus", enabled: false, reason: "API Key Required" },
+  { id: "openalex", label: "OpenAlex", enabled: true, reason: null },
+  { id: "semanticscholar", label: "Semantic Scholar", enabled: false, reason: "API Key Required" },
+  { id: "pubmed", label: "PubMed (NCBI)", enabled: true, reason: null },
+];
+
 export default function GlobalPapersPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("all");
+  const [sourceOptions, setSourceOptions] = useState<SourceConnectorOption[]>(DEFAULT_SOURCE_OPTIONS);
   const [limitOption, setLimitOption] = useState<"auto" | "5" | "10" | "15" | "20">("auto");
   const [openAccessOnly, setOpenAccessOnly] = useState(false);
   const [copiedQuery, setCopiedQuery] = useState(false);
@@ -138,6 +156,19 @@ export default function GlobalPapersPage() {
 
   useEffect(() => {
     loadProjects();
+    apiRequest<{ sources: SourceConnectorOption[] }>("/papers/sources")
+      .then((res) => {
+        if (Array.isArray(res?.sources) && res.sources.length > 0) {
+          setSourceOptions(res.sources);
+          setSource((curr) => {
+            const match = res.sources.find((s) => s.id === curr);
+            return match && match.enabled ? curr : "all";
+          });
+        }
+      })
+      .catch(() => {
+        // Keep safe DEFAULT_SOURCE_OPTIONS when unauthenticated or offline
+      });
   }, [loadProjects]);
 
   useEffect(() => {
@@ -318,10 +349,10 @@ export default function GlobalPapersPage() {
   const selectedCount = Object.values(selectedIndices).filter(Boolean).length;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-canvas">
+    <div className="flex h-[100dvh] overflow-hidden bg-canvas">
       <Sidebar projectId={selectedProjectId || undefined} />
 
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-y-auto">
         <Navbar />
 
         <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
@@ -383,7 +414,7 @@ export default function GlobalPapersPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search by topic or ask naturally (e.g. 'give me 5 health care papers')..."
-                  className="w-full min-w-0 bg-transparent border-none outline-none text-xs sm:text-sm text-slate-800 placeholder-slate-400 font-medium select-text"
+                  className="w-full min-w-0 bg-transparent border-none outline-none text-base sm:text-sm text-slate-800 placeholder-slate-400 font-medium select-text"
                 />
                 {query && (
                   <button
@@ -427,13 +458,16 @@ export default function GlobalPapersPage() {
                   onChange={(e) => setSource(e.target.value)}
                   className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg outline-none font-semibold text-slate-700"
                 >
-                  <option value="all">All Academic Sources</option>
-                  <option value="serpapi">Google Scholar</option>
-                  <option value="paperswithcode">Papers With Code</option>
-                  <option value="scopus">Scopus</option>
-                  <option value="openalex">OpenAlex</option>
-                  <option value="semanticscholar">Semantic Scholar</option>
-                  <option value="pubmed">PubMed (NCBI)</option>
+                  {sourceOptions.map((opt) => (
+                    <option
+                      key={opt.id}
+                      value={opt.id}
+                      disabled={!opt.enabled}
+                      className={opt.enabled ? "text-slate-800" : "text-slate-400"}
+                    >
+                      {opt.enabled ? opt.label : `${opt.label} (${opt.reason || "Unavailable"})`}
+                    </option>
+                  ))}
                 </select>
               </div>
 

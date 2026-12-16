@@ -9,7 +9,7 @@ class Paper(Base):
     __tablename__ = "papers"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    project_id = Column(String, ForeignKey("projects.id"), nullable=False)
+    project_id = Column(String, ForeignKey("projects.id"), nullable=False, index=True)
     doi = Column(String, index=True, nullable=True)
     title = Column(String, nullable=False, index=True)
     abstract = Column(Text, nullable=True)
@@ -21,7 +21,7 @@ class Paper(Base):
     pdf_url = Column(String, nullable=True)
     local_file_path = Column(String, nullable=True)
     is_open_access = Column(Boolean, default=False)
-    ingestion_status = Column(String, default="PENDING")  # PENDING, PROCESSING, INDEXED, FAILED
+    ingestion_status = Column(String, default="PENDING", index=True)  # PENDING, PROCESSING, INDEXED, FAILED
     error_message = Column(Text, nullable=True)
     file_hash = Column(String, index=True, nullable=True)
     

@@ -6,9 +6,15 @@ import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import { apiRequest, ApiError } from "@/lib/api";
 import { notifyWorkspaceUpdated } from "@/lib/workspaceSession";
+import { useWorkspaceStore } from "@/lib/workspaceStore";
 import { Project } from "@/types";
 
 export default function DashboardPage() {
+  const storeProjects = useWorkspaceStore((s) => s.projects);
+  const storeHasFetched = useWorkspaceStore((s) => s.hasFetchedOnce);
+  const hydrateFromSession = useWorkspaceStore((s) => s.hydrateFromSession);
+  const prependProject = useWorkspaceStore((s) => s.prependProject);
+
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -22,12 +28,24 @@ export default function DashboardPage() {
   const [question, setQuestion] = useState("");
 
   useEffect(() => {
+    hydrateFromSession();
     fetchProjects();
-  }, []);
+  }, [hydrateFromSession]);
+
+  useEffect(() => {
+    if (storeProjects.length > 0 && projects.length === 0) {
+      setProjects(storeProjects);
+      setLoading(false);
+    } else if (storeHasFetched && loading && storeProjects.length === 0) {
+      setLoading(false);
+    }
+  }, [storeProjects, storeHasFetched, projects.length, loading]);
 
   const fetchProjects = async () => {
     try {
-      setLoading(true);
+      if (projects.length === 0 && storeProjects.length === 0) {
+        setLoading(true);
+      }
       setError(null);
       setIsUnauthenticated(false);
       let data: Project[];
@@ -69,6 +87,7 @@ export default function DashboardPage() {
         })
       });
       setProjects([newProj, ...projects]);
+      prependProject(newProj);
       notifyWorkspaceUpdated(newProj.id);
       setShowCreateModal(false);
       setTitle("");

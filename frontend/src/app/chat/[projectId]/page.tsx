@@ -11,6 +11,7 @@ import InPageConfirmModal from "@/components/ui/InPageConfirmModal";
 import { apiRequest, ApiError } from "@/lib/api";
 import { setActiveWorkspaceId } from "@/lib/workspaceSession";
 import { useChatQueueStore, WELCOME_MESSAGE } from "@/lib/chatQueueStore";
+import { useWorkspaceStore } from "@/lib/workspaceStore";
 import { Citation, Project } from "@/types";
 
 export default function ResearchChatPage() {
@@ -26,6 +27,10 @@ export default function ResearchChatPage() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingChat, setClearingChat] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const storeProject = useWorkspaceStore((s) => s.projects.find((p) => p.id === projectId) || null);
+  const hydrateFromSession = useWorkspaceStore((s) => s.hydrateFromSession);
+  const effectiveProject = project || storeProject;
 
   const projectChat = useChatQueueStore((s) => s.byProject[projectId]);
   const ensureProjectLoaded = useChatQueueStore((s) => s.ensureProjectLoaded);
@@ -44,13 +49,14 @@ export default function ResearchChatPage() {
   useEffect(() => {
     setSelectedCitation(null);
     if (projectId) {
+      hydrateFromSession();
       setActiveWorkspaceId(projectId, false);
       fetchProjectInfo();
       void ensureProjectLoaded(projectId);
     } else {
       setProjectError("No project selected. Please open a workspace from the Dashboard.");
     }
-  }, [projectId, ensureProjectLoaded]);
+  }, [projectId, ensureProjectLoaded, hydrateFromSession]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -141,7 +147,9 @@ export default function ResearchChatPage() {
                   Research Assistant Chat
                 </h1>
                 <p className="text-[10px] sm:text-[11px] text-slate-500 truncate max-w-[220px] sm:max-w-md">
-                  {project?.title || "Workspace"} • {project?.paper_count ?? 0} papers in workspace
+                  {effectiveProject
+                    ? `${effectiveProject.title} • ${effectiveProject.paper_count ?? 0} papers in workspace`
+                    : "Syncing workspace..."}
                 </p>
               </div>
 
@@ -164,8 +172,12 @@ export default function ResearchChatPage() {
                   {apiError}
                 </div>
               )}
-              {/* Hero Banner when conversation is fresh */}
-              {messages.length <= 1 && (
+              {/* Hero Banner when conversation is fresh (wait for history hydration so saved chats never flash empty on refresh) */}
+              {!projectChat?.historyLoaded && messages.length <= 1 ? (
+                <div className="max-w-3xl mx-auto my-8 text-center">
+                  <p className="text-xs text-slate-500 font-medium">Loading conversation history...</p>
+                </div>
+              ) : messages.length <= 1 && (
                 <div className="max-w-3xl mx-auto my-3 sm:my-6 text-center space-y-3 sm:space-y-4">
                   <div>
                     <h2 className="text-base sm:text-xl font-black text-slate-900 tracking-tight">

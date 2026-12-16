@@ -7,7 +7,9 @@ import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import InPageConfirmModal from "@/components/ui/InPageConfirmModal";
 import { apiRequest, apiUpload, ApiError } from "@/lib/api";
-import { setActiveWorkspaceId, getDiscoveryStorageKey } from "@/lib/workspaceSession";
+import { setActiveWorkspaceId } from "@/lib/workspaceSession";
+import { useWorkspaceStore } from "@/lib/workspaceStore";
+import { useDeleteQueueStore } from "@/lib/deleteQueueStore";
 import { Paper, Project, UploadedFileItem, SaveUploadsResponse } from "@/types";
 
 function formatFileSize(bytes: number): string {
@@ -29,7 +31,6 @@ export default function WorkspacePage() {
   const [editNotes, setEditNotes] = useState("");
   const [savingUploadEdit, setSavingUploadEdit] = useState(false);
   const [savingToWorkspace, setSavingToWorkspace] = useState(false);
-  const [deletingUploadId, setDeletingUploadId] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [pageNotice, setPageNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,23 +38,64 @@ export default function WorkspacePage() {
     title: string;
     message: string;
     confirmLabel: string;
-    onConfirm: () => Promise<void>;
+    onConfirm: () => void;
   } | null>(null);
-  const [confirmLoading, setConfirmLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"collection" | "discovery" | "upload">("collection");
+
+  const storeProject = useWorkspaceStore((s) => s.projects.find((p) => p.id === projectId) || null);
+  const hydrateFromSession = useWorkspaceStore((s) => s.hydrateFromSession);
+  const deleteQueueState = useDeleteQueueStore((s) => s.byProject[projectId]);
+  const enqueueDelete = useDeleteQueueStore((s) => s.enqueueDelete);
+  const clearDeleteNotice = useDeleteQueueStore((s) => s.clearNotice);
+
+  const effectiveProject = project || storeProject;
+
+  const getDeleteItemStatus = (kind: "paper" | "upload", targetId: string) => {
+    if (deleteQueueState?.activeItem?.kind === kind && deleteQueueState.activeItem.targetId === targetId) {
+      return { state: "deleting" as const, position: 0 };
+    }
+    const idx = (deleteQueueState?.queue || []).findIndex(
+      (q) => q.kind === kind && q.targetId === targetId
+    );
+    if (idx >= 0) {
+      return { state: "queued" as const, position: idx + 1 };
+    }
+    return { state: "idle" as const, position: -1 };
+  };
 
   useEffect(() => {
     if (projectId) {
+      hydrateFromSession();
       setActiveWorkspaceId(projectId, false);
       fetchProjectData();
       fetchPapers();
       fetchUploadedFiles();
     }
+  }, [projectId, hydrateFromSession]);
+
+  useEffect(() => {
+    const handleItemDeleted = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ projectId: string; kind: "paper" | "upload"; targetId: string }>).detail;
+      if (!detail || detail.projectId !== projectId) return;
+      if (detail.kind === "paper") {
+        setPapers((prev) => prev.filter((item) => item.id !== detail.targetId));
+        void fetchUploadedFiles();
+      } else {
+        setUploadedFiles((prev) => prev.filter((item) => item.id !== detail.targetId));
+        setSelectedUploadIds((prev) => {
+          const next = { ...prev };
+          delete next[detail.targetId];
+          return next;
+        });
+        void fetchPapers();
+      }
+    };
+    window.addEventListener("researchlens:item-deleted", handleItemDeleted);
+    return () => window.removeEventListener("researchlens:item-deleted", handleItemDeleted);
   }, [projectId]);
 
   const fetchUploadedFiles = async () => {
@@ -212,62 +254,25 @@ export default function WorkspacePage() {
     }
   };
 
-  const executeDeleteUploadedFile = async (u: UploadedFileItem) => {
-    try {
-      setDeletingUploadId(u.id);
-      setError(null);
-      await apiRequest(`/papers/uploads/${u.id}`, { method: "DELETE" });
-      setSelectedUploadIds((prev) => {
-        const next = { ...prev };
-        delete next[u.id];
-        return next;
-      });
-      await Promise.all([fetchUploadedFiles(), fetchPapers()]);
-      setActiveWorkspaceId(projectId, true);
-      setUploadNotice(`"${u.title}" deleted cleanly from history and database.`);
-    } catch (err: any) {
-      setError(err?.message || "Failed to delete uploaded file.");
-    } finally {
-      setDeletingUploadId(null);
-    }
-  };
-
   const handleDeleteUploadedFile = (u: UploadedFileItem) => {
     setConfirmModal({
       title: "Delete Uploaded File",
-      message: `Delete "${u.title}" permanently from Upload History, Workspace Collection, and Vector Database?`,
-      confirmLabel: "Delete Permanently",
-      onConfirm: () => executeDeleteUploadedFile(u),
+      message: `Queue "${u.title}" for permanent deletion from Upload History, Workspace Collection, and Vector Database?`,
+      confirmLabel: "Queue Delete",
+      onConfirm: () => {
+        enqueueDelete(projectId, "upload", u.id, u.title);
+      },
     });
-  };
-
-  const executeDeletePaper = async (paper: Paper) => {
-    try {
-      setDeletingId(paper.id);
-      setError(null);
-      await apiRequest(`/papers/${paper.id}`, { method: "DELETE" });
-      setPapers((prev) => prev.filter((item) => item.id !== paper.id));
-      await fetchUploadedFiles();
-      try {
-        sessionStorage.removeItem(getDiscoveryStorageKey(projectId));
-      } catch {
-        // ignore storage errors
-      }
-      setActiveWorkspaceId(projectId, true);
-      setPageNotice(`"${paper.title}" and its indexed chunks were deleted from this workspace.`);
-    } catch (err: any) {
-      setError("Failed to delete paper: " + (err?.message || err));
-    } finally {
-      setDeletingId(null);
-    }
   };
 
   const handleDeletePaper = (paper: Paper) => {
     setConfirmModal({
       title: "Delete Paper from Workspace",
-      message: `Permanently delete "${paper.title}" and all its indexed vector chunks from this workspace?`,
-      confirmLabel: "Delete Paper",
-      onConfirm: () => executeDeletePaper(paper),
+      message: `Queue "${paper.title}" for permanent deletion along with its indexed vector chunks?`,
+      confirmLabel: "Queue Delete",
+      onConfirm: () => {
+        enqueueDelete(projectId, "paper", paper.id, paper.title);
+      },
     });
   };
 
@@ -297,6 +302,51 @@ export default function WorkspacePage() {
             </div>
           )}
 
+          {deleteQueueState?.error && (
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
+              <span>{deleteQueueState.error}</span>
+              <button
+                type="button"
+                onClick={() => clearDeleteNotice(projectId)}
+                className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 font-semibold shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {(deleteQueueState?.activeItem || (deleteQueueState?.queue?.length ?? 0) > 0) && (
+            <div className="mb-6 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <p className="font-bold truncate">
+                  FIFO Delete Queue: {deleteQueueState?.activeItem ? `Deleting "${deleteQueueState.activeItem.title}"` : "Processing..."}
+                </p>
+                {(deleteQueueState?.queue?.length ?? 0) > 0 && (
+                  <p className="text-[11px] text-amber-800 truncate">
+                    {deleteQueueState.queue.length} item(s) waiting next in queue:{" "}
+                    {deleteQueueState.queue.map((q) => q.title).join(" -> ")}
+                  </p>
+                )}
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 font-bold text-[10px] shrink-0">
+                {(deleteQueueState?.activeItem ? 1 : 0) + (deleteQueueState?.queue?.length ?? 0)} Remaining
+              </span>
+            </div>
+          )}
+
+          {deleteQueueState?.lastDeletedMessage && !deleteQueueState?.activeItem && (deleteQueueState?.queue?.length ?? 0) === 0 && (
+            <div className="mb-6 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-4">
+              <span className="font-medium break-all">{deleteQueueState.lastDeletedMessage}</span>
+              <button
+                type="button"
+                onClick={() => clearDeleteNotice(projectId)}
+                className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {pageNotice && (
             <div className="mb-6 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-4">
               <span className="font-medium break-all">{pageNotice}</span>
@@ -315,11 +365,11 @@ export default function WorkspacePage() {
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-2">
                 <span className="px-3 py-1 rounded-full bg-royal-100 text-royal-700 font-bold text-xs">
-                  {project?.research_topic || "Research Workspace"}
+                  {effectiveProject?.research_topic || "Research Workspace"}
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">{project?.title}</h1>
-              <p className="text-xs text-slate-500 mt-1">{project?.primary_question}</p>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">{effectiveProject?.title}</h1>
+              <p className="text-xs text-slate-500 mt-1">{effectiveProject?.primary_question}</p>
             </div>
 
             {/* Quick Action Buttons */}
@@ -381,13 +431,25 @@ export default function WorkspacePage() {
           {/* TAB 1: Paper Collection */}
           {activeTab === "collection" && (
             <div className="space-y-4">
-              {papers.map((p) => (
+              {papers.map((p) => {
+                const delStatus = getDeleteItemStatus("paper", p.id);
+                return (
                 <div key={p.id} className="glass-royal-card p-4 sm:p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
                         {p.ingestion_status}
                       </span>
+                      {delStatus.state === "deleting" && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px] animate-pulse">
+                          Deleting...
+                        </span>
+                      )}
+                      {delStatus.state === "queued" && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
+                          Queued #{delStatus.position}
+                        </span>
+                      )}
                       {p.year && <span className="text-xs text-slate-400">• {p.year}</span>}
                       {p.venue && <span className="text-xs text-slate-400">• {p.venue}</span>}
                     </div>
@@ -421,14 +483,19 @@ export default function WorkspacePage() {
                     <button
                       type="button"
                       onClick={() => handleDeletePaper(p)}
-                      disabled={deletingId === p.id}
+                      disabled={delStatus.state !== "idle"}
                       className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs transition disabled:opacity-50"
                     >
-                      {deletingId === p.id ? "Deleting..." : "Delete"}
+                      {delStatus.state === "deleting"
+                        ? "Deleting..."
+                        : delStatus.state === "queued"
+                        ? `Queued #${delStatus.position}`
+                        : "Delete"}
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -709,14 +776,23 @@ export default function WorkspacePage() {
                               Edit
                             </button>
 
-                            <button
-                              type="button"
-                              disabled={deletingUploadId === u.id}
-                              onClick={() => handleDeleteUploadedFile(u)}
-                              className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-200 transition disabled:opacity-50"
-                            >
-                              {deletingUploadId === u.id ? "Deleting..." : "Delete"}
-                            </button>
+                            {(() => {
+                              const upDel = getDeleteItemStatus("upload", u.id);
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={upDel.state !== "idle"}
+                                  onClick={() => handleDeleteUploadedFile(u)}
+                                  className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-200 transition disabled:opacity-50"
+                                >
+                                  {upDel.state === "deleting"
+                                    ? "Deleting..."
+                                    : upDel.state === "queued"
+                                    ? `Queued #${upDel.position}`
+                                    : "Delete"}
+                                </button>
+                              );
+                            })()}
                           </div>
                         </div>
                       );
@@ -735,19 +811,12 @@ export default function WorkspacePage() {
         message={confirmModal?.message || ""}
         confirmLabel={confirmModal?.confirmLabel || "Delete"}
         variant="danger"
-        loading={confirmLoading}
-        onCancel={() => {
-          if (!confirmLoading) setConfirmModal(null);
-        }}
-        onConfirm={async () => {
+        loading={false}
+        onCancel={() => setConfirmModal(null)}
+        onConfirm={() => {
           if (!confirmModal) return;
-          setConfirmLoading(true);
-          try {
-            await confirmModal.onConfirm();
-          } finally {
-            setConfirmLoading(false);
-            setConfirmModal(null);
-          }
+          confirmModal.onConfirm();
+          setConfirmModal(null);
         }}
       />
     </div>

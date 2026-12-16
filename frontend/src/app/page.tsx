@@ -28,7 +28,7 @@ export default function LandingPage() {
             <img
               src="/images/researchlens-logo-dark.png"
               alt="ResearchLens — Read, Search, Analyze, Compare"
-              className="h-9 sm:h-11 w-auto max-w-[200px] sm:max-w-[260px] object-contain object-left"
+              className="h-12 sm:h-16 md:h-[72px] w-auto max-w-[205px] sm:max-w-[300px] md:max-w-[360px] object-contain object-left drop-shadow-[0_0_16px_rgba(59,130,246,0.35)]"
             />
           </Link>
 
@@ -140,7 +140,7 @@ export default function LandingPage() {
               <img
                 src="/images/researchlens-logo-dark.png"
                 alt="ResearchLens — Read, Search, Analyze, Compare"
-                className="h-10 sm:h-11 w-auto object-contain object-left"
+                className="h-14 sm:h-16 w-auto object-contain object-left drop-shadow-[0_0_14px_rgba(59,130,246,0.3)]"
               />
             </Link>
             <p className="text-[11px] leading-relaxed text-slate-500">

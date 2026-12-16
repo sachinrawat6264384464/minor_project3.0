@@ -4,6 +4,7 @@ import io
 import re
 from typing import List, Dict, Any, Tuple, Optional
 from sqlalchemy.orm import Session
+from app.core.config import settings
 from app.models.paper import Paper, PaperSection
 from app.models.chunk import DocumentChunk
 from app.rag.embeddings import embedding_service
@@ -258,13 +259,26 @@ class PDFIngestionService:
                 pages_data=pages_data
             )
 
+            # 2.5 Ensure Layer 8 initial PaperVersion (v1) exists before writing chunks
+            from app.services.version_service import version_service, compute_content_hash
+            initial_ver = version_service.ensure_initial_version_for_paper(
+                db=db,
+                paper=paper,
+                file_hash=paper.file_hash,
+            )
+
             # 3. Generate embeddings & Store Chunks
             chunk_texts = [c["content"] for c in chunks_data]
             embeddings = embedding_service.embed_documents(chunk_texts)
 
             for idx, c_info in enumerate(chunks_data):
                 emb = embeddings[idx] if idx < len(embeddings) else []
+                chash = compute_content_hash(c_info["content"])
                 chunk_meta = dict(c_info.get("chunk_metadata") or {})
+                chunk_meta["version_id"] = initial_ver.id
+                chunk_meta["version_number"] = initial_ver.version_number
+                chunk_meta["version_label"] = initial_ver.version_label
+                chunk_meta["publication_status"] = initial_ver.publication_status
                 if paper.doi:
                     chunk_meta["doi"] = paper.doi
                 if paper.landing_page_url or paper.source_url:
@@ -276,8 +290,12 @@ class PDFIngestionService:
                 chunk_obj = DocumentChunk(
                     paper_id=c_info["paper_id"],
                     project_id=c_info["project_id"],
+                    version_id=initial_ver.id,
                     chunk_index=c_info["chunk_index"],
                     content=c_info["content"],
+                    content_hash=chash,
+                    embedding_model=settings.EMBEDDING_MODEL_NAME,
+                    is_active=True,
                     section_name=c_info["section_name"],
                     page_number=c_info["page_number"],
                     parent_id=section_ids_by_name.get(c_info["section_name"]),
@@ -291,6 +309,9 @@ class PDFIngestionService:
             # Extract basic section snippets without fabricating absent fields
             paper.extracted_findings = self._extract_findings_fallback(sections_map)
             paper.ingestion_status = "INDEXED"
+            initial_ver.status = "INDEXED"
+            initial_ver.chunks_count = len(chunks_data)
+            initial_ver.page_count = max((int(c.get("page_number") or 1) for c in chunks_data), default=len(pages_data))
             db.commit()
 
             # Trigger Phase 1 structured extraction automatically when requested and an LLM provider is configured
@@ -399,6 +420,13 @@ class PDFIngestionService:
             )
             db.add(sec_overview)
 
+            from app.services.version_service import version_service, compute_content_hash
+            initial_ver = version_service.ensure_initial_version_for_paper(
+                db=db,
+                paper=paper,
+                file_hash=paper.file_hash,
+            )
+
             # Create document chunk
             chunk_texts = [summary_content]
             embeddings = embedding_service.embed_documents(chunk_texts)
@@ -406,6 +434,10 @@ class PDFIngestionService:
             chunk_meta = {
                 "original_section": "Abstract",
                 "normalized_section": "Abstract",
+                "version_id": initial_ver.id,
+                "version_number": initial_ver.version_number,
+                "version_label": initial_ver.version_label,
+                "publication_status": initial_ver.publication_status,
             }
             if paper.doi:
                 chunk_meta["doi"] = paper.doi
@@ -418,8 +450,12 @@ class PDFIngestionService:
             chunk_obj = DocumentChunk(
                 paper_id=paper.id,
                 project_id=paper.project_id,
+                version_id=initial_ver.id,
                 chunk_index=0,
                 content=summary_content,
+                content_hash=compute_content_hash(summary_content),
+                embedding_model=settings.EMBEDDING_MODEL_NAME,
+                is_active=True,
                 section_name="Abstract",
                 page_number=1,
                 embedding=emb0,
@@ -439,6 +475,9 @@ class PDFIngestionService:
                 "future_work": "Not reported"
             }
             paper.ingestion_status = "INDEXED"
+            initial_ver.status = "INDEXED"
+            initial_ver.chunks_count = 1
+            initial_ver.page_count = 1
             db.commit()
         except Exception as e:
             db.rollback()

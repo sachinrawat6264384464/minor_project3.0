@@ -879,6 +879,12 @@ export default function FloatingRAGBot() {
               type={(authStep === "awaiting_login_pwd" || authStep === "awaiting_reg_pwd") && maskPassword ? "password" : "text"}
               value={inputVal}
               onChange={(e) => setInputVal(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+                  e.stopPropagation();
+                  e.currentTarget.select();
+                }
+              }}
               disabled={lockoutRemaining > 0 || loading}
               placeholder={
                 lockoutRemaining > 0
@@ -897,6 +903,19 @@ export default function FloatingRAGBot() {
               }
               className="flex-1 min-w-0 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-base sm:text-xs outline-none text-black focus:border-black transition font-mono placeholder:text-slate-400 disabled:opacity-50"
             />
+            {inputVal.trim() && !(maskPassword && (authStep === "awaiting_login_pwd" || authStep === "awaiting_reg_pwd")) && (
+              <button
+                type="button"
+                onClick={() => {
+                  inputRef.current?.select();
+                  void navigator.clipboard.writeText(inputVal);
+                }}
+                title="Select and copy input"
+                className="px-2.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] rounded-xl border border-slate-200 transition shrink-0"
+              >
+                Copy
+              </button>
+            )}
             <button
               type="submit"
               disabled={loading || !inputVal.trim() || lockoutRemaining > 0}

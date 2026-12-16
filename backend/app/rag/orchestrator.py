@@ -31,6 +31,7 @@ class RAGOrchestrator:
         include_parent_context: bool = False,
         use_graph: bool = False,
         max_hops: int = 2,
+        version_ids: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Orchestrates retrieval across Dense, Sparse, Hybrid, Multi-Query, Hierarchical,
@@ -43,11 +44,14 @@ class RAGOrchestrator:
 
         if strategy == "multi_hop":
             query_list = clean_queries if clean_queries else [query]
+            def _mh_single_query(**kw):
+                kw.setdefault("version_ids", version_ids)
+                return self._retrieve_single_query(**kw)
             mh_result = multi_hop_retriever.retrieve(
                 db=db,
                 project_id=project_id,
                 query=query,
-                single_query_fn=self._retrieve_single_query,
+                single_query_fn=_mh_single_query,
                 initial_queries=query_list,
                 paper_ids=paper_ids,
                 candidate_k=candidate_k,
@@ -55,6 +59,9 @@ class RAGOrchestrator:
                 use_graph=use_graph,
             )
             candidates = mh_result["chunks"]
+            if version_ids:
+                vset = set(version_ids)
+                candidates = [c for c in candidates if not c.get("version_id") or c.get("version_id") in vset]
         elif strategy == "graph":
             g_res = graph_rag_service.retrieve_via_graph(
                 db=db,
@@ -65,6 +72,9 @@ class RAGOrchestrator:
                 top_k=candidate_k,
             )
             g_chunks = g_res.get("chunks") or []
+            if version_ids:
+                vset = set(version_ids)
+                g_chunks = [c for c in g_chunks if not c.get("version_id") or c.get("version_id") in vset]
             h_chunks = self._retrieve_single_query(
                 db=db,
                 project_id=project_id,
@@ -72,6 +82,7 @@ class RAGOrchestrator:
                 paper_ids=paper_ids,
                 strategy="hybrid",
                 candidate_k=candidate_k,
+                version_ids=version_ids,
             )
             seen_ids = {str(c.get("id")) for c in g_chunks}
             candidates = list(g_chunks) + [c for c in h_chunks if str(c.get("id")) not in seen_ids]
@@ -85,6 +96,7 @@ class RAGOrchestrator:
                 paper_ids=paper_ids,
                 base_strategy=base_strategy,
                 candidate_k=candidate_k,
+                version_ids=version_ids,
             )
         else:
             effective_query = clean_queries[0] if clean_queries else query
@@ -96,6 +108,7 @@ class RAGOrchestrator:
                 paper_ids=paper_ids,
                 strategy=base_strategy,
                 candidate_k=candidate_k,
+                version_ids=version_ids,
             )
 
         if use_reranker and candidates:
@@ -125,6 +138,7 @@ class RAGOrchestrator:
         paper_ids: Optional[List[str]] = None,
         strategy: str = "hybrid",
         candidate_k: int = 10,
+        version_ids: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         is_postgres = not settings.DATABASE_URL.startswith("sqlite")
         if is_postgres:
@@ -136,6 +150,7 @@ class RAGOrchestrator:
                     paper_ids=paper_ids,
                     strategy=strategy,
                     top_k=candidate_k,
+                    version_ids=version_ids,
                 )
             except Exception as e:
                 print(f"PostgreSQL native retrieval note: {e}. Falling back to in-memory retrieval.")
@@ -146,6 +161,7 @@ class RAGOrchestrator:
             paper_ids=paper_ids,
             strategy=strategy,
             top_k=candidate_k,
+            version_ids=version_ids,
         )
 
     def _retrieve_multi_query(
@@ -156,6 +172,7 @@ class RAGOrchestrator:
         paper_ids: Optional[List[str]] = None,
         base_strategy: str = "hybrid",
         candidate_k: int = 16,
+        version_ids: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Executes retrieval across multiple sub-queries and fuses results via Reciprocal Rank Fusion
@@ -175,6 +192,7 @@ class RAGOrchestrator:
                 paper_ids=paper_ids,
                 strategy=base_strategy,
                 candidate_k=per_query_k,
+                version_ids=version_ids,
             )
             sq_tag = f"sq{idx}"
             for rank, ch in enumerate(sub_results):
@@ -210,12 +228,14 @@ class RAGOrchestrator:
         query: str,
         paper_ids: Optional[List[str]] = None,
         strategy: str = "hybrid",
-        top_k: int = 5
+        top_k: int = 5,
+        version_ids: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Executes native database-level Dense (HNSW) and Sparse (GIN FTS) retrieval in PostgreSQL.
         """
         paper_filter = ""
+        version_filter = ""
         params: Dict[str, Any] = {
             "project_id": project_id,
             "dense_limit": top_k * 2,
@@ -225,6 +245,10 @@ class RAGOrchestrator:
         if paper_ids and len(paper_ids) > 0:
             paper_filter = " AND c.paper_id IN :paper_ids "
             params["paper_ids"] = tuple(paper_ids)
+
+        if version_ids and len(version_ids) > 0:
+            version_filter = " AND (c.version_id IN :version_ids) "
+            params["version_ids"] = tuple(version_ids)
 
         dense_results: List[Dict[str, Any]] = []
         sparse_results: List[Dict[str, Any]] = []
@@ -239,12 +263,14 @@ class RAGOrchestrator:
                 SELECT c.id, c.paper_id, c.content, c.section_name, c.page_number, c.chunk_index,
                        1 - (c.embedding_vec <=> CAST(:qvec AS vector)) as dense_score,
                        p.title as paper_title, p.doi as paper_doi, p.year as paper_year,
-                       c.parent_id
+                       c.parent_id, c.version_id, pv.version_number, pv.version_label, pv.publication_status
                 FROM document_chunks c
                 LEFT JOIN papers p ON p.id = c.paper_id
+                LEFT JOIN paper_versions pv ON pv.id = c.version_id
                 WHERE c.project_id = :project_id
                   AND c.embedding_vec IS NOT NULL
                   {paper_filter}
+                  {version_filter}
                 ORDER BY c.embedding_vec <=> CAST(:qvec AS vector)
                 LIMIT :dense_limit;
             """)
@@ -256,6 +282,10 @@ class RAGOrchestrator:
                     "id": str(r[0]),
                     "paper_id": str(r[1]),
                     "parent_id": str(r[10]) if r[10] else None,
+                    "version_id": str(r[11]) if r[11] else None,
+                    "version_number": int(r[12]) if r[12] is not None else None,
+                    "version_label": r[13] or (f"v{r[12]}" if r[12] is not None else None),
+                    "publication_status": r[14],
                     "content": r[2] or "",
                     "section_name": r[3] or "General",
                     "page_number": r[4] or 1,
@@ -280,12 +310,14 @@ class RAGOrchestrator:
                 SELECT c.id, c.paper_id, c.content, c.section_name, c.page_number, c.chunk_index,
                        ts_rank_cd(c.tsv_content, websearch_to_tsquery('english', :query)) as sparse_score,
                        p.title as paper_title, p.doi as paper_doi, p.year as paper_year,
-                       c.parent_id
+                       c.parent_id, c.version_id, pv.version_number, pv.version_label, pv.publication_status
                 FROM document_chunks c
                 LEFT JOIN papers p ON p.id = c.paper_id
+                LEFT JOIN paper_versions pv ON pv.id = c.version_id
                 WHERE c.project_id = :project_id
                   AND c.tsv_content @@ websearch_to_tsquery('english', :query)
                   {paper_filter}
+                  {version_filter}
                 ORDER BY sparse_score DESC
                 LIMIT :sparse_limit;
             """)
@@ -297,12 +329,14 @@ class RAGOrchestrator:
                     SELECT c.id, c.paper_id, c.content, c.section_name, c.page_number, c.chunk_index,
                            ts_rank_cd(c.tsv_content, plainto_tsquery('english', :query)) as sparse_score,
                            p.title as paper_title, p.doi as paper_doi, p.year as paper_year,
-                           c.parent_id
+                           c.parent_id, c.version_id, pv.version_number, pv.version_label, pv.publication_status
                     FROM document_chunks c
                     LEFT JOIN papers p ON p.id = c.paper_id
+                    LEFT JOIN paper_versions pv ON pv.id = c.version_id
                     WHERE c.project_id = :project_id
                       AND c.tsv_content @@ plainto_tsquery('english', :query)
                       {paper_filter}
+                      {version_filter}
                     ORDER BY sparse_score DESC
                     LIMIT :sparse_limit;
                 """)
@@ -314,6 +348,10 @@ class RAGOrchestrator:
                     "id": str(r[0]),
                     "paper_id": str(r[1]),
                     "parent_id": str(r[10]) if r[10] else None,
+                    "version_id": str(r[11]) if r[11] else None,
+                    "version_number": int(r[12]) if r[12] is not None else None,
+                    "version_label": r[13] or (f"v{r[12]}" if r[12] is not None else None),
+                    "publication_status": r[14],
                     "content": r[2] or "",
                     "section_name": r[3] or "General",
                     "page_number": r[4] or 1,
@@ -338,14 +376,14 @@ class RAGOrchestrator:
                 return sparse_results[:top_k]
             return self._retrieve_fallback(
                 db=db, project_id=project_id, query=query,
-                paper_ids=paper_ids, strategy=strategy, top_k=top_k
+                paper_ids=paper_ids, strategy=strategy, top_k=top_k, version_ids=version_ids
             )
         elif strategy == "dense":
             if dense_results:
                 return dense_results[:top_k]
             return self._retrieve_fallback(
                 db=db, project_id=project_id, query=query,
-                paper_ids=paper_ids, strategy=strategy, top_k=top_k
+                paper_ids=paper_ids, strategy=strategy, top_k=top_k, version_ids=version_ids
             )
         else:
             # Hybrid RRF (Default) — if native pgvector returned 0 rows (e.g. embedding_vec NULL),
@@ -353,7 +391,7 @@ class RAGOrchestrator:
             if not dense_results:
                 return self._retrieve_fallback(
                     db=db, project_id=project_id, query=query,
-                    paper_ids=paper_ids, strategy=strategy, top_k=top_k
+                    paper_ids=paper_ids, strategy=strategy, top_k=top_k, version_ids=version_ids
                 )
             return hybrid_retriever.reciprocal_rank_fusion(
                 dense_results=dense_results,
@@ -368,27 +406,49 @@ class RAGOrchestrator:
         query: str,
         paper_ids: Optional[List[str]] = None,
         strategy: str = "hybrid",
-        top_k: int = 5
+        top_k: int = 5,
+        version_ids: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
         In-memory fallback for SQLite environments.
         """
+        from app.models.version import PaperVersion
         query_builder = db.query(DocumentChunk).filter(DocumentChunk.project_id == project_id)
         if paper_ids:
             query_builder = query_builder.filter(DocumentChunk.paper_id.in_(paper_ids))
-        
+        if version_ids:
+            query_builder = query_builder.filter(DocumentChunk.version_id.in_(version_ids))
+
         db_chunks = query_builder.all()
         if not db_chunks:
             return []
 
+        version_map: Dict[str, PaperVersion] = {
+            v.id: v
+            for v in db.query(PaperVersion).filter(PaperVersion.project_id == project_id).all()
+        }
+        paper_map: Dict[str, Paper] = {
+            p.id: p
+            for p in db.query(Paper).filter(Paper.project_id == project_id).all()
+        }
+
         chunks_data = []
         for c in db_chunks:
-            paper = db.query(Paper).filter(Paper.id == c.paper_id).first()
+            paper = paper_map.get(c.paper_id)
+            ver = version_map.get(c.version_id) if c.version_id else None
+            c_meta = c.chunk_metadata or {}
+            ver_num = ver.version_number if ver else c_meta.get("version_number")
+            ver_lbl = ver.version_label if ver else c_meta.get("version_label")
+            pub_stat = ver.publication_status if ver else c_meta.get("publication_status")
             chunks_data.append({
                 "id": c.id,
                 "paper_id": c.paper_id,
                 "parent_id": str(c.parent_id) if c.parent_id else None,
-                "chunk_metadata": c.chunk_metadata,
+                "version_id": str(c.version_id) if c.version_id else c_meta.get("version_id"),
+                "version_number": ver_num,
+                "version_label": ver_lbl,
+                "publication_status": pub_stat,
+                "chunk_metadata": c_meta,
                 "content": c.content,
                 "section_name": c.section_name or "General",
                 "page_number": c.page_number or 1,

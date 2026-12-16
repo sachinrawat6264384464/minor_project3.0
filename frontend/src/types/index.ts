@@ -137,6 +137,10 @@ export interface Citation {
   paragraph_number?: number;
   section_name?: string;
   excerpt: string;
+  version_id?: string | null;
+  version_number?: number | null;
+  version_label?: string | null;
+  publication_status?: string | null;
 }
 
 export interface Message {
@@ -145,7 +149,30 @@ export interface Message {
   role: 'user' | 'assistant' | 'system';
   content: string;
   citations: Citation[];
+  temporal_info?: {
+    intent?: string;
+    version_ids?: string[];
+    versions_used?: Array<{
+      version_id: string;
+      version_number: number;
+      version_label: string;
+      publication_status: string;
+    }>;
+    retraction_warnings?: string[];
+  } | null;
   created_at: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  project_id: string;
+  title: string;
+  is_pinned: boolean;
+  is_archived: boolean;
+  is_locked: boolean;
+  message_count: number;
+  created_at: string;
+  updated_at?: string | null;
 }
 
 export interface EvidenceItem {
@@ -252,4 +279,74 @@ export interface ExtractionTriggerResponse {
   status: AnalysisRunStatus;
   extraction_version: string;
   message: string;
+}
+
+export interface PaperVersionItem {
+  id: string;
+  paper_id: string;
+  project_id: string;
+  version_number: number;
+  version_label: string;
+  version_type: string;
+  publication_status: string;
+  uploaded_at?: string | null;
+  published_at?: string | null;
+  effective_from?: string | null;
+  effective_to?: string | null;
+  is_latest: boolean;
+  is_active: boolean;
+  status: 'STAGING' | 'INDEXED' | 'FAILED' | string;
+  file_hash?: string | null;
+  embedding_model?: string | null;
+  chunks_count: number;
+  reused_chunks_count: number;
+  page_count: number;
+  error_message?: string | null;
+}
+
+export interface VersionListResponse {
+  paper_id: string;
+  paper_title: string;
+  current_version_id?: string | null;
+  total: number;
+  limit: number;
+  offset: number;
+  versions: PaperVersionItem[];
+}
+
+export interface VersionUploadResponse {
+  status: string;
+  duplicate_detected: boolean;
+  message: string;
+  paper_id: string;
+  version?: PaperVersionItem | null;
+  changes_detected: number;
+}
+
+export interface VersionChangeItem {
+  id?: string | null;
+  change_type: string;
+  section_name?: string | null;
+  old_page?: number | null;
+  new_page?: number | null;
+  old_content?: string | null;
+  new_content?: string | null;
+  change_summary?: string | null;
+  numeric_changes?: Array<Record<string, any>>;
+  conflict_detail?: Record<string, any> | null;
+}
+
+export interface VersionComparisonResponse {
+  paper_id: string;
+  paper_title: string;
+  old_version: PaperVersionItem;
+  new_version: PaperVersionItem;
+  added_sections: string[];
+  removed_sections: string[];
+  modified_sections: string[];
+  unchanged_sections: string[];
+  changed_numerical_values: Array<Record<string, any>>;
+  potential_contradictions: Array<Record<string, any>>;
+  changes: VersionChangeItem[];
+  summary_markdown: string;
 }

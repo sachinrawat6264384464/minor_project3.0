@@ -8,6 +8,7 @@ from app.models.gap import ResearchGapAnalysis, CandidateGap, GapEvidence
 from app.models.report import Report
 from app.models.graph import GraphEntity, GraphRelationship
 from app.models.uploaded_file import UploadedFile
+from app.models.version import PaperVersion, VersionChange
 
 __all__ = [
     "Base",
@@ -26,4 +27,6 @@ __all__ = [
     "GraphEntity",
     "GraphRelationship",
     "UploadedFile",
+    "PaperVersion",
+    "VersionChange",
 ]

@@ -60,10 +60,12 @@ class ContextCompressor:
                 continue
 
             pid = str(ch.get("paper_id") or "")
+            vid = str(ch.get("version_id") or (ch.get("chunk_metadata") or {}).get("version_id") or "v1")
+            dedup_scope = f"{pid}:{vid}"
             words = _word_set(ch.get("content") or "")
             if words:
                 is_dup = False
-                for existing_words in kept_words_by_paper.get(pid, []):
+                for existing_words in kept_words_by_paper.get(dedup_scope, []):
                     if _jaccard_similarity(words, existing_words) >= similarity_threshold:
                         is_dup = True
                         break
@@ -73,7 +75,7 @@ class ContextCompressor:
             if cid:
                 kept_ids.add(cid)
             if words:
-                kept_words_by_paper.setdefault(pid, []).append(words)
+                kept_words_by_paper.setdefault(dedup_scope, []).append(words)
             kept.append(ch.copy())
 
         return kept
@@ -196,6 +198,10 @@ class ContextCompressor:
             section = chunk.get("section_name") or "Text"
             para_num = chunk.get("paragraph_number") or ((chunk.get("chunk_index") or 0) + 1)
             stance = chunk.get("evidence_stance") or "supporting"
+            v_num = chunk.get("version_number")
+            v_id = chunk.get("version_id")
+            v_label = chunk.get("version_label") or (f"v{v_num}" if v_num is not None else None)
+            pub_status = chunk.get("publication_status")
 
             compressed_body = self.extractive_compress(
                 query=query,
@@ -208,9 +214,14 @@ class ContextCompressor:
             elif chunk.get("parent_section_content") and stance in ("methodology", "limitation"):
                 parent_note = f"\n[Section Context]: {str(chunk['parent_section_content'])[:260]}"
 
+            version_suffix = ""
+            if v_id or v_label:
+                ver_text = v_label or "v1"
+                version_suffix = f" | Version: {ver_text}" + (f" ({pub_status})" if pub_status else "")
+
             header = (
                 f"[Source {source_num} | Paper: {p_title} | Page {page_num} | "
-                f"Section: {section} | Paragraph #{para_num} | Type: {stance}]"
+                f"Section: {section} | Paragraph #{para_num} | Type: {stance}{version_suffix}]"
             )
             block = f"{header}\n{compressed_body}{parent_note}"
             blk_tokens = _estimate_tokens(block)

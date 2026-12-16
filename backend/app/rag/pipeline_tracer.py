@@ -22,6 +22,8 @@ class RAGPipelineTrace:
         self.stage_latencies_ms: Dict[str, float] = {}
         self.metadata: Dict[str, Any] = {
             "intent": None,
+            "temporal_intent": None,
+            "version_ids": [],
             "complexity": None,
             "strategy": None,
             "sub_queries": [],

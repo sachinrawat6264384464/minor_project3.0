@@ -35,6 +35,10 @@ class Paper(Base):
     
     # Summary metadata fields synchronized from structured extraction when available
     extracted_findings = Column(JSON, nullable=True)
+
+    # Layer 8 Version-Aware Temporal RAG identity metadata
+    document_type = Column(String, nullable=False, default="research_paper")
+    current_version_id = Column(String, nullable=True, index=True)
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(
@@ -47,6 +51,12 @@ class Paper(Base):
     sections = relationship("PaperSection", back_populates="paper", cascade="all, delete-orphan")
     chunks = relationship("DocumentChunk", back_populates="paper", cascade="all, delete-orphan")
     analyses = relationship("PaperAnalysis", back_populates="paper", cascade="all, delete-orphan")
+    versions = relationship(
+        "PaperVersion",
+        back_populates="paper",
+        foreign_keys="PaperVersion.paper_id",
+        cascade="all, delete-orphan",
+    )
 
 class PaperSection(Base):
     __tablename__ = "paper_sections"

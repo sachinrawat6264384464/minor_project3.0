@@ -4,7 +4,7 @@ import threading
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.init_db import init_db
-from app.api.routes import auth, projects, papers, chat, compare, gaps, trends, graph, reports, novelty, doi
+from app.api.routes import auth, projects, papers, chat, compare, gaps, trends, graph, reports, novelty, doi, versions
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -55,6 +55,8 @@ def health_check():
 app.include_router(auth.router, prefix=f"{settings.API_V1_STR}/auth", tags=["Authentication"])
 app.include_router(projects.router, prefix=f"{settings.API_V1_STR}/projects", tags=["Projects"])
 app.include_router(papers.router, prefix=f"{settings.API_V1_STR}/papers", tags=["Papers"])
+app.include_router(versions.router, prefix=f"{settings.API_V1_STR}/papers", tags=["Document Versions"])
+app.include_router(versions.router, prefix=f"{settings.API_V1_STR}/documents", tags=["Document Versions"])
 app.include_router(doi.router, prefix=f"{settings.API_V1_STR}/doi", tags=["DOI Discovery & Verification"])
 app.include_router(chat.router, prefix=f"{settings.API_V1_STR}/chat", tags=["Research Chat"])
 app.include_router(compare.router, prefix=f"{settings.API_V1_STR}/compare", tags=["Paper Comparison"])

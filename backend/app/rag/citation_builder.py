@@ -18,7 +18,16 @@ class CitationBuilder:
             raw_content = (chunk.get("content") or "").strip()
             excerpt = raw_content[:320] + ("..." if len(raw_content) > 320 else "")
 
-            key = f"{paper_id}_p{page_num}_para{para_num}"
+            meta = chunk.get("chunk_metadata") or {}
+            version_id = chunk.get("version_id") or meta.get("version_id")
+            version_number = chunk.get("version_number") or meta.get("version_number")
+            version_label = chunk.get("version_label") or meta.get("version_label") or (
+                f"v{version_number}" if version_number is not None else None
+            )
+            pub_status = chunk.get("publication_status") or meta.get("publication_status")
+
+            ver_tag = f"v{version_number}" if version_number is not None else (version_id or "v1")
+            key = f"{paper_id}_{ver_tag}_p{page_num}_para{para_num}"
             if key not in seen_keys:
                 seen_keys.add(key)
                 citations.append({
@@ -30,6 +39,10 @@ class CitationBuilder:
                     "paragraph_number": para_num,
                     "section_name": section,
                     "excerpt": excerpt,
+                    "version_id": version_id,
+                    "version_number": version_number,
+                    "version_label": version_label,
+                    "publication_status": pub_status,
                 })
         return citations
 

@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func
@@ -13,7 +14,14 @@ from app.models.project import Project
 from app.models.paper import Paper, PaperSection
 from app.models.chunk import DocumentChunk
 from app.models.chat import Conversation, Message
-from app.schemas.chat import ChatRequest, MessageResponse, ConversationResponse
+from app.schemas.chat import (
+    ChatRequest,
+    ConversationCreateRequest,
+    ConversationResponse,
+    ConversationSummaryResponse,
+    ConversationUpdateRequest,
+    MessageResponse,
+)
 from app.rag.orchestrator import rag_orchestrator
 from app.rag.citation_builder import citation_builder
 from app.rag.query_intelligence import query_planner, QueryPlan
@@ -22,6 +30,7 @@ from app.rag.evidence_analyzer import evidence_analyzer
 from app.rag.context_compressor import context_compressor
 from app.rag.answer_verifier import answer_verifier
 from app.rag.pipeline_tracer import RAGPipelineTrace, pipeline_tracer
+from app.rag.temporal_rag import temporal_rag_resolver
 from app.services.llm_service import llm_service, VALID_PROVIDERS
 from app.api.routes.auth import get_current_user, verify_project_ownership
 
@@ -134,6 +143,7 @@ async def _retrieve_with_query_plan(
     user_strategy: str = "hybrid",
     base_top_k: int = 5,
     trace: Optional[RAGPipelineTrace] = None,
+    version_ids: Optional[List[str]] = None,
 ) -> tuple[QueryPlan, List[dict]]:
     """
     Phase 1 + Phase 2 + Phase 3 Retrieval Execution Helper:
@@ -175,6 +185,7 @@ async def _retrieve_with_query_plan(
         include_parent_context=route_cfg["use_hierarchical_parents"],
         use_graph=route_cfg.get("use_graph", False),
         max_hops=route_cfg.get("max_hops", 2),
+        version_ids=version_ids,
     )
     if trace:
         trace.end_stage("retrieval")
@@ -342,8 +353,20 @@ async def chat_with_collection(
         ).first()
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
+        if getattr(conversation, "is_locked", False):
+            raise HTTPException(
+                status_code=423,
+                detail="This conversation is locked. Unlock it from the chat menu to send new messages.",
+            )
+        if conversation.title in ("New Chat", "Research Conversation", "") and chat_in.message.strip():
+            conversation.title = chat_in.message.strip()[:60]
+        conversation.updated_at = datetime.now(timezone.utc)
     else:
-        conversation = Conversation(project_id=project.id, title=chat_in.message[:40])
+        conversation = Conversation(
+            project_id=project.id,
+            title=chat_in.message.strip()[:60] or "New Chat",
+            updated_at=datetime.now(timezone.utc),
+        )
         db.add(conversation)
         db.commit()
         db.refresh(conversation)
@@ -375,8 +398,53 @@ async def chat_with_collection(
         db.refresh(assistant_msg)
         return assistant_msg
 
+    # 2.5 Layer 8 Temporal / Version-Aware Intent Resolution
+    temporal_res = temporal_rag_resolver.resolve_for_project(
+        db=db,
+        project_id=project.id,
+        query=chat_in.message,
+        paper_ids=chat_in.paper_ids,
+        conversation_version_context=conversation.version_context,
+        explicit_request_context=chat_in.version_context,
+    )
+    if temporal_res.get("new_conversation_version_context") != conversation.version_context:
+        conversation.version_context = temporal_res["new_conversation_version_context"]
+        db.commit()
+
+    temporal_info_payload = {
+        "intent": temporal_res["intent"],
+        "version_ids": temporal_res["version_ids"],
+        "versions_used": list(temporal_res["version_meta_by_id"].values()),
+        "ambiguous": temporal_res["ambiguous"],
+        "retraction_warnings": temporal_res["retraction_warnings"],
+        "correction_notices": temporal_res["correction_notices"],
+        "comparison_payloads": temporal_res["comparison_payloads"],
+        "conversation_version_context": conversation.version_context,
+    }
+
+    if temporal_res.get("ambiguous") and temporal_res.get("clarification_message"):
+        clarify_msg = Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=(
+                "### Version Clarification Needed\n\n"
+                + temporal_res["clarification_message"]
+                + "\n\nPlease specify the exact version (for example, **v1**, **v2**, or select a version in the paper details view)."
+            ),
+            citations=[],
+        )
+        db.add(clarify_msg)
+        db.commit()
+        db.refresh(clarify_msg)
+        setattr(clarify_msg, "temporal_info", temporal_info_payload)
+        return clarify_msg
+
+    scoped_version_ids: Optional[List[str]] = temporal_res["version_ids"] or None
+
     # 3. Phase 1-3 Query Intelligence + Adaptive RAG Retrieval (with timeout & trace isolation)
     trace = RAGPipelineTrace(project_id=project.id, query=chat_in.message)
+    trace.metadata["temporal_intent"] = temporal_res["intent"]
+    trace.metadata["version_ids"] = temporal_res["version_ids"]
     user_prefs = current_user.preferences if isinstance(current_user.preferences, dict) else {}
     pref_top_k = int(user_prefs.get("top_k", 5) or 5)
     top_k_val = min(pref_top_k, 3) if effective_provider == "ollama" else max(3, min(15, pref_top_k))
@@ -391,6 +459,7 @@ async def chat_with_collection(
                 user_strategy=chat_in.strategy or "hybrid",
                 base_top_k=top_k_val,
                 trace=trace,
+                version_ids=scoped_version_ids,
             ),
             timeout=75.0,
         )
@@ -480,6 +549,19 @@ async def chat_with_collection(
     citations = citation_builder.build_citations(selected_chunks)
 
     # 5. Layer 6 Grounded Synthesis using per-request or per-user LLM provider (bounded timeout)
+    version_guidance_parts: List[str] = []
+    if temporal_res.get("retraction_warnings"):
+        version_guidance_parts.append(
+            "### Publication Status Warning\n" + "\n".join(f"- {w}" for w in temporal_res["retraction_warnings"])
+        )
+    if temporal_res.get("correction_notices"):
+        version_guidance_parts.append(
+            "### Correction Notice\n" + "\n".join(f"- {c}" for c in temporal_res["correction_notices"])
+        )
+    if temporal_res.get("comparison_context_markdown"):
+        version_guidance_parts.append(temporal_res["comparison_context_markdown"])
+    version_guidance_block = "\n\n".join(version_guidance_parts) if version_guidance_parts else None
+
     trace.start_stage("llm_synthesis")
     try:
         llm_res = await asyncio.wait_for(
@@ -493,6 +575,7 @@ async def chat_with_collection(
                 evidence_summary=evidence_bundle["summary"],
                 query_intent=plan.intent,
                 workspace_catalog=workspace_catalog_block,
+                version_guidance=version_guidance_block,
             ),
             timeout=60.0,
         )
@@ -537,6 +620,7 @@ async def chat_with_collection(
                     query_intent=plan.intent,
                     strict_verification_retry=True,
                     workspace_catalog=workspace_catalog_block,
+                    version_guidance=version_guidance_block,
                 ),
                 timeout=45.0,
             )
@@ -568,6 +652,12 @@ async def chat_with_collection(
         )
     )
 
+    # Prepend explicit retraction warning if applicable and not already prominent
+    if temporal_res.get("retraction_warnings") and "Retraction" not in final_answer:
+        final_answer = (
+            "> **Retraction Notice:** " + " ".join(temporal_res["retraction_warnings"]) + "\n\n" + final_answer
+        )
+
     # 7. Save Assistant Message
     assistant_msg = Message(
         conversation_id=conversation.id,
@@ -580,6 +670,7 @@ async def chat_with_collection(
     db.refresh(assistant_msg)
     setattr(assistant_msg, "verification", verification_report)
     setattr(assistant_msg, "rag_trace", trace_payload)
+    setattr(assistant_msg, "temporal_info", temporal_info_payload)
 
     return assistant_msg
 
@@ -623,19 +714,177 @@ def get_project_rag_traces(
     }
 
 
+@router.get("/project/{project_id}/conversations", response_model=List[ConversationSummaryResponse])
+def list_project_conversations(
+    project_id: str,
+    include_archived: bool = Query(default=False),
+    q: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List conversations for an owned project, pinned first then newest activity."""
+    project = verify_project_ownership(db, project_id, current_user)
+    query = db.query(Conversation).filter(Conversation.project_id == project.id)
+    if not include_archived:
+        query = query.filter(Conversation.is_archived == False)
+    else:
+        query = query.filter(Conversation.is_archived == True)
+    if q and q.strip():
+        query = query.filter(Conversation.title.ilike(f"%{q.strip()}%"))
+
+    convs = (
+        query.order_by(
+            Conversation.is_pinned.desc(),
+            Conversation.updated_at.desc(),
+            Conversation.created_at.desc(),
+        )
+        .limit(100)
+        .all()
+    )
+    conv_ids = [c.id for c in convs]
+    counts_map = {}
+    if conv_ids:
+        rows = (
+            db.query(Message.conversation_id, func.count(Message.id))
+            .filter(Message.conversation_id.in_(conv_ids))
+            .group_by(Message.conversation_id)
+            .all()
+        )
+        counts_map = {cid: int(cnt or 0) for cid, cnt in rows}
+
+    return [
+        ConversationSummaryResponse(
+            id=c.id,
+            project_id=c.project_id,
+            title=c.title or "New Chat",
+            is_pinned=bool(c.is_pinned),
+            is_archived=bool(c.is_archived),
+            is_locked=bool(c.is_locked),
+            message_count=counts_map.get(c.id, 0),
+            created_at=c.created_at,
+            updated_at=c.updated_at or c.created_at,
+        )
+        for c in convs
+    ]
+
+
+@router.post("/conversations", response_model=ConversationSummaryResponse)
+def create_project_conversation(
+    payload: ConversationCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = verify_project_ownership(db, payload.project_id, current_user)
+    now = datetime.now(timezone.utc)
+    conv = Conversation(
+        project_id=project.id,
+        title=(payload.title or "New Chat").strip()[:80] or "New Chat",
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(conv)
+    db.commit()
+    db.refresh(conv)
+    return ConversationSummaryResponse(
+        id=conv.id,
+        project_id=conv.project_id,
+        title=conv.title,
+        is_pinned=False,
+        is_archived=False,
+        is_locked=False,
+        message_count=0,
+        created_at=conv.created_at,
+        updated_at=conv.updated_at,
+    )
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConversationSummaryResponse)
+def update_conversation(
+    conversation_id: str,
+    payload: ConversationUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    verify_project_ownership(db, conv.project_id, current_user)
+
+    if payload.title is not None:
+        cleaned = payload.title.strip()
+        if not cleaned:
+            raise HTTPException(status_code=400, detail="Conversation title cannot be empty.")
+        conv.title = cleaned[:100]
+    if payload.is_pinned is not None:
+        conv.is_pinned = bool(payload.is_pinned)
+    if payload.is_archived is not None:
+        conv.is_archived = bool(payload.is_archived)
+        if conv.is_archived:
+            conv.is_pinned = False
+    if payload.is_locked is not None:
+        conv.is_locked = bool(payload.is_locked)
+    if payload.target_project_id and payload.target_project_id != conv.project_id:
+        target_proj = verify_project_ownership(db, payload.target_project_id, current_user)
+        conv.project_id = target_proj.id
+
+    conv.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(conv)
+    msg_cnt = db.query(func.count(Message.id)).filter(Message.conversation_id == conv.id).scalar() or 0
+    return ConversationSummaryResponse(
+        id=conv.id,
+        project_id=conv.project_id,
+        title=conv.title or "New Chat",
+        is_pinned=bool(conv.is_pinned),
+        is_archived=bool(conv.is_archived),
+        is_locked=bool(conv.is_locked),
+        message_count=int(msg_cnt),
+        created_at=conv.created_at,
+        updated_at=conv.updated_at or conv.created_at,
+    )
+
+
+@router.delete("/conversations/{conversation_id}")
+def delete_single_conversation(
+    conversation_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    verify_project_ownership(db, conv.project_id, current_user)
+    if getattr(conv, "is_locked", False):
+        raise HTTPException(
+            status_code=423,
+            detail="Conversation is locked. Unlock it before deleting.",
+        )
+    db.delete(conv)
+    db.commit()
+    return {"status": "deleted", "conversation_id": conversation_id}
+
+
 @router.get("/project/{project_id}/history")
 def get_project_chat_history(
     project_id: str,
+    conversation_id: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     project = verify_project_ownership(db, project_id, current_user)
-    conv = (
-        db.query(Conversation)
-        .filter(Conversation.project_id == project.id)
-        .order_by(Conversation.created_at.desc())
-        .first()
-    )
+    if conversation_id:
+        conv = (
+            db.query(Conversation)
+            .filter(Conversation.id == conversation_id, Conversation.project_id == project.id)
+            .first()
+        )
+    else:
+        conv = (
+            db.query(Conversation)
+            .filter(Conversation.project_id == project.id, Conversation.is_archived == False)
+            .order_by(Conversation.updated_at.desc(), Conversation.created_at.desc())
+            .first()
+        )
     if not conv:
         return {"conversation_id": None, "messages": []}
 
@@ -647,6 +896,10 @@ def get_project_chat_history(
     )
     return {
         "conversation_id": conv.id,
+        "title": conv.title,
+        "is_pinned": bool(conv.is_pinned),
+        "is_archived": bool(conv.is_archived),
+        "is_locked": bool(conv.is_locked),
         "messages": [
             {
                 "id": m.id,

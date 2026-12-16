@@ -44,6 +44,8 @@ class BatchIngestRequest(BaseModel):
 class PaperResponse(PaperBase):
     id: str
     project_id: str
+    document_type: Optional[str] = "research_paper"
+    current_version_id: Optional[str] = None
     publisher: Optional[str] = None
     journal_name: Optional[str] = None
     publication_year: Optional[int] = None

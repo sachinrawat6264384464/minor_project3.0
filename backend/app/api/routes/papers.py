@@ -734,6 +734,11 @@ def delete_paper_permanently(
     db.query(UploadedFile).filter(UploadedFile.paper_id == paper.id).update(
         {"paper_id": None, "status": "UPLOADED", "chunks_count": 0}, synchronize_session=False
     )
+    from app.models.version import PaperVersion, VersionChange
+    db.query(VersionChange).filter(VersionChange.paper_id == paper.id).delete(synchronize_session=False)
+    paper.current_version_id = None
+    db.flush()
+    db.query(PaperVersion).filter(PaperVersion.paper_id == paper.id).delete(synchronize_session=False)
     deleted_chunks = db.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).delete(synchronize_session=False)
     deleted_sections = db.query(PaperSection).filter(PaperSection.paper_id == paper.id).delete(synchronize_session=False)
     deleted_analyses = db.query(PaperAnalysis).filter(PaperAnalysis.paper_id == paper.id).delete(synchronize_session=False)

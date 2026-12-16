@@ -50,6 +50,20 @@ def init_db(db: Session) -> None:
     except Exception as e:
         print(f"uploaded_files migration note: {e}")
 
+    # Ensure Layer 8 temporal version tables & columns exist
+    try:
+        from app.db.migrate_versions import run_versions_migration
+        run_versions_migration()
+    except Exception as e:
+        print(f"versions migration note: {e}")
+
+    # Ensure conversation management columns (pin, archive, lock, updated_at) exist
+    try:
+        from app.db.migrate_conversations import run_conversations_migration
+        run_conversations_migration()
+    except Exception as e:
+        print(f"conversations migration note: {e}")
+
     # Safe schema migration for users table in Postgres / Neon
     if not settings.DATABASE_URL.startswith("sqlite"):
         try:

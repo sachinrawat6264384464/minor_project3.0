@@ -214,6 +214,7 @@ class LLMService:
         query_intent: Optional[str] = None,
         strict_verification_retry: bool = False,
         workspace_catalog: Optional[str] = None,
+        version_guidance: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Generate answer grounded strictly in retrieved passages using the active provider
@@ -248,7 +249,14 @@ class LLMService:
             workspace_catalog
             and re.search(r"\b(?:page|pages|section|sections|author|authors|doi|year|chunk|chunks|kitne|kitna|paper|papers|title)\b", query or "", re.IGNORECASE)
         )
-        weak_evidence = (not has_token_overlap) and (not is_metadata_query) and (max_dense < 0.52) and (max_sparse <= 0.0)
+        has_temporal_guidance = bool(version_guidance and version_guidance.strip())
+        weak_evidence = (
+            (not has_token_overlap)
+            and (not is_metadata_query)
+            and (not has_temporal_guidance)
+            and (max_dense < 0.52)
+            and (max_sparse <= 0.0)
+        )
         if weak_evidence:
             return {
                 "answer": lang_profile["insufficient"] + self.format_paper_references(workspace_papers, lang_key),
@@ -263,10 +271,13 @@ class LLMService:
             context_str = compressed_context
         else:
             passages_str = "\n\n".join([
-                f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')} | Paragraph #{p.get('paragraph_number') or ((p.get('chunk_index') or 0) + 1)}]\n{str(p.get('content', ''))[:max_passage_chars]}"
+                f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Version: {p.get('version_label') or 'v1'} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')} | Paragraph #{p.get('paragraph_number') or ((p.get('chunk_index') or 0) + 1)}]\n{str(p.get('content', ''))[:max_passage_chars]}"
                 for i, p in enumerate(retrieved_passages)
             ])
             context_str = f"{workspace_catalog}\n\n{passages_str}" if workspace_catalog else passages_str
+
+        if version_guidance and version_guidance.strip():
+            context_str = f"{version_guidance.strip()}\n\n{context_str}"
 
         has_counter = bool(evidence_summary and evidence_summary.get("counter_evidence_count", 0) > 0)
         structured_intents = {
@@ -283,7 +294,8 @@ class LLMService:
         }) >= 2
 
         extra_rules: List[str] = [
-            "6. VERIFIED WORKSPACE METADATA & CONCISE STYLE: If a 'Verified Workspace Paper Catalog' is provided in context, use it for exact page counts, chunk counts, section lists, authors, years, and DOIs. Answer directly without repeating the user's question or duplicating bullet lists."
+            "6. VERIFIED WORKSPACE METADATA & CONCISE STYLE: If a 'Verified Workspace Paper Catalog' is provided in context, use it for exact page counts, chunk counts, section lists, authors, years, and DOIs. Answer directly without repeating the user's question or duplicating bullet lists.",
+            "7. VERSION PROVENANCE & SAFETY: Preserve exact document Version labels (e.g. [Paper — Version 1 — Page 5]). Never mix claims from different versions without stating each version clearly, and highlight any Retraction or Correction notice prominently.",
         ]
         if has_counter or compressed_context or use_structured_sections:
             extra_rules.append(
@@ -377,12 +389,19 @@ class LLMService:
             outro = "\n\nClick any **Citation Card** below to inspect the exact paper page and verbatim excerpt."
 
         synthesis_lines = [intro]
-        for idx, passage in enumerate(retrieved_passages[:3]):
+        if version_guidance and version_guidance.strip():
+            synthesis_lines.append(version_guidance.strip())
+        for idx, passage in enumerate(retrieved_passages[:4]):
             paper_title = passage.get("paper", {}).get("title", "Indexed Paper")
             page_num = passage.get("page_number", 1)
             sec = passage.get("section_name", "Content")
+            v_num = passage.get("version_number")
+            v_lbl = passage.get("version_label") or (f"Version {v_num}" if v_num is not None else "Version 1")
+            ver_display = f"Version {v_num}" if v_num is not None else v_lbl
             excerpt = str(passage.get("content", "")).strip()[:240]
-            synthesis_lines.append(f"- **[Source {idx+1}] ({paper_title} — Page {page_num}, {sec})**: \"{excerpt}...\"")
+            synthesis_lines.append(
+                f"- **[Source {idx+1}] ([{paper_title} — {ver_display} — Page {page_num}], {sec})**: \"{excerpt}...\""
+            )
 
         synthesis_lines.append(outro)
 

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Text, Integer, ForeignKey, DateTime, JSON, Index
+from sqlalchemy import Column, String, Text, Integer, Boolean, ForeignKey, DateTime, JSON, Index
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
 import uuid
@@ -32,11 +32,18 @@ class DocumentChunk(Base):
     # Metadata for parent-child context
     parent_id = Column(String, nullable=True)
     chunk_metadata = Column(JSON, default=dict)
-    
+
+    # Layer 8 Version-Aware provenance & incremental embedding reuse
+    version_id = Column(String, ForeignKey("paper_versions.id", ondelete="CASCADE"), nullable=True, index=True)
+    content_hash = Column(String, nullable=True, index=True)
+    embedding_model = Column(String, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True, index=True)
+
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     paper = relationship("Paper", back_populates="chunks")
 
     __table_args__ = (
         Index("idx_document_chunks_project_paper_idx", "project_id", "paper_id", "chunk_index"),
+        Index("idx_document_chunks_version_idx", "project_id", "paper_id", "version_id", "is_active"),
     )

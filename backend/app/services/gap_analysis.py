@@ -26,24 +26,37 @@ class ResearchGapEngine:
     """
 
     @staticmethod
-    def _exec_with_ssl_retry(db: Session, fn: Callable[[Session], T]) -> T:
+    def _exec_with_ssl_retry(db: Session, fn: Callable[[Session], T], max_attempts: int = 3) -> T:
         """
         Execute a DB operation with automatic rollback + pool dispose retry if
         Neon serverless SSL connection closed while awaiting external HTTP/LLM calls.
         """
-        try:
-            return fn(db)
-        except OperationalError:
+        last_exc: Optional[Exception] = None
+        for attempt in range(max_attempts):
             try:
-                db.rollback()
-            except Exception:
-                pass
-            try:
-                if db.bind is not None and db.bind.dialect.name != "sqlite":
-                    db.bind.dispose()
-            except Exception:
-                pass
-            return fn(db)
+                return fn(db)
+            except OperationalError as exc:
+                last_exc = exc
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                try:
+                    if db.bind is not None and db.bind.dialect.name != "sqlite":
+                        db.bind.dispose()
+                except Exception:
+                    pass
+                if attempt == max_attempts - 1:
+                    raise
+        raise last_exc  # pragma: no cover
+
+    @staticmethod
+    def _sanitize_failure_message(exc: Exception) -> str:
+        msg = str(exc) or type(exc).__name__
+        lowered = msg.lower()
+        if "ssl connection has been closed" in lowered or "operationalerror" in lowered or "[sql:" in lowered:
+            return "Temporary Neon database SSL connection reset while saving results. Please click Run Research Gap Analysis to retry."
+        return msg[:260]
 
     async def run_analysis(self, db: Session, analysis_id: str) -> None:
         def _load_and_mark_running(session: Session):
@@ -122,11 +135,13 @@ class ResearchGapEngine:
             self._exec_with_ssl_retry(db, _save_results)
 
         except Exception as e:
+            clean_err = self._sanitize_failure_message(e)
+
             def _mark_failed(session: Session):
                 a = session.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.id == analysis_id).first()
                 if a:
                     a.status = "FAILED"
-                    a.summary = f"Analysis failed: {str(e)}"
+                    a.summary = f"Analysis failed: {clean_err}"
                     session.commit()
             try:
                 self._exec_with_ssl_retry(db, _mark_failed)
@@ -134,12 +149,114 @@ class ResearchGapEngine:
                 pass
 
     async def run_analysis_background(self, analysis_id: str) -> None:
+        """
+        Use separate short-lived DB sessions before and after async LLM/OpenAlex calls
+        so Neon serverless Postgres never holds an idle SSL connection across network awaits.
+        """
         from app.db.session import SessionLocal
-        db = SessionLocal()
+
+        def _phase_load():
+            session = SessionLocal()
+            try:
+                def _load(s: Session):
+                    a = s.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.id == analysis_id).first()
+                    if not a:
+                        return None, []
+                    a.status = "RUNNING"
+                    a.progress = 0.1
+                    s.commit()
+                    papers_list = s.query(Paper).filter(Paper.project_id == a.project_id).all()
+                    if not papers_list:
+                        a.status = "COMPLETED"
+                        a.progress = 1.0
+                        a.summary = (
+                            f"No papers are indexed in this workspace yet for topic '{a.topic}'. "
+                            "Add or upload papers first to run evidence-grounded gap discovery."
+                        )
+                        s.commit()
+                        return (a.project_id, a.topic, True, 0), []
+                    a.progress = 0.35
+                    s.commit()
+                    corpus_data = self._build_cross_paper_corpus(s, a.project_id, papers_list)
+                    a.progress = 0.5
+                    s.commit()
+                    return (a.project_id, a.topic, False, len(papers_list)), corpus_data
+
+                return self._exec_with_ssl_retry(session, _load)
+            finally:
+                session.close()
+
         try:
-            await self.run_analysis(db=db, analysis_id=analysis_id)
-        finally:
-            db.close()
+            meta, corpus = _phase_load()
+            if meta is None or meta[2]:
+                return
+            _, topic, _, paper_count = meta
+
+            gaps_data = await self._generate_candidate_gaps(topic, corpus)
+            gaps_data = await self._verify_counter_evidence(topic, gaps_data, corpus)
+            gaps_data.sort(key=lambda g: float(g.get("confidence_score", 0.0)), reverse=True)
+
+            def _phase_save():
+                session = SessionLocal()
+                try:
+                    def _save(s: Session):
+                        a = s.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.id == analysis_id).first()
+                        if not a:
+                            return
+                        for gap_info in gaps_data:
+                            gap_obj = CandidateGap(
+                                analysis_id=a.id,
+                                title=gap_info["title"],
+                                category=gap_info["category"],
+                                description=gap_info["description"],
+                                confidence_score=float(gap_info["confidence_score"]),
+                                evidence_strength=gap_info["evidence_strength"],
+                                potential_question=gap_info["potential_question"],
+                                suggested_experiment=gap_info["suggested_experiment"],
+                            )
+                            s.add(gap_obj)
+                            s.flush()
+
+                            for ev in gap_info.get("evidence_items", []):
+                                ev_obj = GapEvidence(
+                                    candidate_gap_id=gap_obj.id,
+                                    paper_title=ev["paper_title"],
+                                    page_number=str(ev.get("page_number", "1")),
+                                    excerpt=ev["excerpt"],
+                                    evidence_type=ev.get("evidence_type", "SUPPORTING"),
+                                    is_explicit=ev.get("is_explicit", "EXPLICIT"),
+                                )
+                                s.add(ev_obj)
+
+                        a.status = "COMPLETED"
+                        a.progress = 1.0
+                        a.summary = (
+                            f"9-stage gap analysis completed across {paper_count} workspace paper(s) on '{a.topic}'. "
+                            f"Identified {len(gaps_data)} evidence-backed research gap(s) verified against project chunks and global literature."
+                        )
+                        s.commit()
+
+                    self._exec_with_ssl_retry(session, _save)
+                finally:
+                    session.close()
+
+            _phase_save()
+        except Exception as e:
+            clean_err = self._sanitize_failure_message(e)
+            session = SessionLocal()
+            try:
+                def _mark_bg_failed(s: Session):
+                    a = s.query(ResearchGapAnalysis).filter(ResearchGapAnalysis.id == analysis_id).first()
+                    if a:
+                        a.status = "FAILED"
+                        a.summary = f"Analysis failed: {clean_err}"
+                        s.commit()
+
+                self._exec_with_ssl_retry(session, _mark_bg_failed)
+            except Exception:
+                pass
+            finally:
+                session.close()
 
     def _build_cross_paper_corpus(
         self,

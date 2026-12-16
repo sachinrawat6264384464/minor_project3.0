@@ -13,10 +13,19 @@ export default function ResearchGapPage() {
   const projectId = params?.projectId as string;
 
   const [analysis, setAnalysis] = useState<GapAnalysis | null>(null);
+  const [failedNotice, setFailedNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeEvidenceTab, setActiveEvidenceTab] = useState<Record<string, "supporting" | "counter">>({});
+
+  const formatFailureMessage = (raw?: string | null) => {
+    if (!raw) return "Transient database connection drop.";
+    if (raw.includes("[SQL:") || raw.includes("OperationalError") || raw.includes("SSL connection has been closed")) {
+      return "Temporary database SSL connection reset during the previous run.";
+    }
+    return raw;
+  };
 
   useEffect(() => {
     if (projectId) {
@@ -38,8 +47,17 @@ export default function ResearchGapPage() {
       setError(null);
       const data = await apiRequest<GapAnalysis[]>(`/research-gaps/project/${projectId}`);
       if (data && data.length > 0) {
-        setAnalysis(data[0]);
+        const latest = data[0];
+        if (latest.status === "FAILED") {
+          setFailedNotice(formatFailureMessage(latest.summary));
+          const lastCompleted = data.find((item) => item.status === "COMPLETED" && item.candidate_gaps?.length > 0);
+          setAnalysis(lastCompleted || latest);
+        } else {
+          setFailedNotice(null);
+          setAnalysis(latest);
+        }
       } else {
+        setFailedNotice(null);
         setAnalysis(null);
       }
     } catch (err: any) {
@@ -83,7 +101,11 @@ export default function ResearchGapPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 sm:mb-8 gap-3 sm:gap-4 pb-4 sm:pb-6 border-b border-royal-border">
             <div>
               <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Research Gap Finder & Validation</h1>
-              <p className="text-xs text-slate-500 mt-1">{analysis?.summary || "Identify novel research gaps supported by paper evidence."}</p>
+              <p className="text-xs text-slate-500 mt-1">
+                {analysis?.status === "FAILED"
+                  ? "Identify novel research gaps supported by paper evidence."
+                  : analysis?.summary || "Identify novel research gaps supported by paper evidence."}
+              </p>
             </div>
 
             <button
@@ -114,10 +136,11 @@ export default function ResearchGapPage() {
             </div>
           </div>
 
-          {analysis?.status === "FAILED" && (
+          {(analysis?.status === "FAILED" || failedNotice) && (
             <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-              <strong>Previous run could not complete:</strong> {analysis.summary || "Transient database connection drop."} Click{" "}
-              <strong>Run Research Gap Analysis</strong> to retry.
+              <strong>Previous run could not complete:</strong>{" "}
+              {failedNotice || formatFailureMessage(analysis?.summary)} Click{" "}
+              <strong>Run Research Gap Analysis</strong> to run a fresh analysis.
             </div>
           )}
 

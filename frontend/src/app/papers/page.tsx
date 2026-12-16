@@ -129,6 +129,7 @@ export default function GlobalPapersPage() {
   const [savingIdx, setSavingIdx] = useState<number | null>(null);
   const [batchSaving, setBatchSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const fetchSavedPaperKeys = useCallback(async (projectId: string) => {
@@ -359,7 +360,7 @@ export default function GlobalPapersPage() {
         returnedCount: bounded.length,
       });
     } catch (err: any) {
-      alert("Search error: " + (err?.message || err));
+      setErrorMessage("Search error: " + (err?.message || err));
     } finally {
       setLoading(false);
     }
@@ -405,12 +406,13 @@ export default function GlobalPapersPage() {
     try {
       setSavingIdx(idx);
       setStatusMessage(null);
+      setErrorMessage(null);
       await indexPapersToVectorDB([item], [idx]);
     } catch (err: any) {
       if (err instanceof ApiError && err.status === 401) {
-        alert("Please sign in first to save papers into your workspace.");
+        setErrorMessage("Please sign in first to save papers into your workspace.");
       } else {
-        alert("Failed to save paper: " + (err?.message || err));
+        setErrorMessage("Failed to save paper: " + (err?.message || err));
       }
     } finally {
       setSavingIdx(null);
@@ -426,6 +428,7 @@ export default function GlobalPapersPage() {
     try {
       setBatchSaving(true);
       setStatusMessage(null);
+      setErrorMessage(null);
       await indexPapersToVectorDB(
         chosenIndices.map((i) => results[i]),
         chosenIndices
@@ -433,9 +436,9 @@ export default function GlobalPapersPage() {
       setSelectedIndices({});
     } catch (err: any) {
       if (err instanceof ApiError && err.status === 401) {
-        alert("Please sign in first to save papers into your workspace.");
+        setErrorMessage("Please sign in first to save papers into your workspace.");
       } else {
-        alert("Batch save error: " + (err?.message || err));
+        setErrorMessage("Batch save error: " + (err?.message || err));
       }
     } finally {
       setBatchSaving(false);
@@ -486,6 +489,19 @@ export default function GlobalPapersPage() {
               </div>
             </div>
           </div>
+
+          {errorMessage && (
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-3">
+              <span className="font-semibold">{errorMessage}</span>
+              <button
+                type="button"
+                onClick={() => setErrorMessage(null)}
+                className="px-3 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 font-semibold"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {statusMessage && (
             <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">

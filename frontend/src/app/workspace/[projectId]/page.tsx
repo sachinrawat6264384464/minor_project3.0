@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
+import InPageConfirmModal from "@/components/ui/InPageConfirmModal";
 import { apiRequest, apiUpload, ApiError } from "@/lib/api";
 import { setActiveWorkspaceId, getDiscoveryStorageKey } from "@/lib/workspaceSession";
 import { Paper, Project, UploadedFileItem, SaveUploadsResponse } from "@/types";
@@ -30,7 +31,15 @@ export default function WorkspacePage() {
   const [savingToWorkspace, setSavingToWorkspace] = useState(false);
   const [deletingUploadId, setDeletingUploadId] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [pageNotice, setPageNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
@@ -91,8 +100,8 @@ export default function WorkspacePage() {
         body: JSON.stringify({ query: searchQuery, limit: 10 })
       });
       setSearchResults(res.papers);
-    } catch (err) {
-      alert("Search error: " + err);
+    } catch (err: any) {
+      setError("Search error: " + (err?.message || err));
     } finally {
       setSearching(false);
     }
@@ -118,9 +127,10 @@ export default function WorkspacePage() {
       });
       setPapers([added, ...papers]);
       window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId } }));
-      alert("Paper saved to workspace collection!");
-    } catch (err) {
-      alert("Failed to save paper: " + err);
+      setError(null);
+      setPageNotice(`"${added.title}" saved to your workspace collection.`);
+    } catch (err: any) {
+      setError("Failed to save paper: " + (err?.message || err));
     }
   };
 
@@ -202,14 +212,7 @@ export default function WorkspacePage() {
     }
   };
 
-  const handleDeleteUploadedFile = async (u: UploadedFileItem) => {
-    if (
-      !confirm(
-        `Delete "${u.title}" permanently from Upload History, Workspace Collection, and Vector Database?`
-      )
-    ) {
-      return;
-    }
+  const executeDeleteUploadedFile = async (u: UploadedFileItem) => {
     try {
       setDeletingUploadId(u.id);
       setError(null);
@@ -229,12 +232,19 @@ export default function WorkspacePage() {
     }
   };
 
-  const handleDeletePaper = async (paper: Paper) => {
-    if (!confirm(`Permanently delete "${paper.title}" and all its indexed vector chunks from this workspace?`)) {
-      return;
-    }
+  const handleDeleteUploadedFile = (u: UploadedFileItem) => {
+    setConfirmModal({
+      title: "Delete Uploaded File",
+      message: `Delete "${u.title}" permanently from Upload History, Workspace Collection, and Vector Database?`,
+      confirmLabel: "Delete Permanently",
+      onConfirm: () => executeDeleteUploadedFile(u),
+    });
+  };
+
+  const executeDeletePaper = async (paper: Paper) => {
     try {
       setDeletingId(paper.id);
+      setError(null);
       await apiRequest(`/papers/${paper.id}`, { method: "DELETE" });
       setPapers((prev) => prev.filter((item) => item.id !== paper.id));
       await fetchUploadedFiles();
@@ -244,11 +254,21 @@ export default function WorkspacePage() {
         // ignore storage errors
       }
       setActiveWorkspaceId(projectId, true);
+      setPageNotice(`"${paper.title}" and its indexed chunks were deleted from this workspace.`);
     } catch (err: any) {
-      alert("Failed to delete paper: " + (err?.message || err));
+      setError("Failed to delete paper: " + (err?.message || err));
     } finally {
       setDeletingId(null);
     }
+  };
+
+  const handleDeletePaper = (paper: Paper) => {
+    setConfirmModal({
+      title: "Delete Paper from Workspace",
+      message: `Permanently delete "${paper.title}" and all its indexed vector chunks from this workspace?`,
+      confirmLabel: "Delete Paper",
+      onConfirm: () => executeDeletePaper(paper),
+    });
   };
 
   return (
@@ -262,9 +282,31 @@ export default function WorkspacePage() {
           {error && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
               <span>{error}</span>
-              <Link href="/?auth=login" className="px-3 py-1.5 rounded-lg bg-royal-600 text-white font-bold shrink-0">
-                Sign In
-              </Link>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 font-semibold"
+                >
+                  Dismiss
+                </button>
+                <Link href="/?auth=login" className="px-3 py-1.5 rounded-lg bg-royal-600 text-white font-bold">
+                  Sign In
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {pageNotice && (
+            <div className="mb-6 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-4">
+              <span className="font-medium break-all">{pageNotice}</span>
+              <button
+                type="button"
+                onClick={() => setPageNotice(null)}
+                className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold shrink-0"
+              >
+                Dismiss
+              </button>
             </div>
           )}
 
@@ -286,7 +328,7 @@ export default function WorkspacePage() {
                 onClick={() => {
                   const shareUrl = `${window.location.origin}/workspace/${projectId}?role=advisor`;
                   navigator.clipboard.writeText(shareUrl);
-                  alert(`Advisor review link copied to clipboard!\n\n${shareUrl}`);
+                  setPageNotice(`Advisor review link copied to clipboard: ${shareUrl}`);
                 }}
                 className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-300 transition"
                 title="Copy shareable link for thesis supervisor or co-author"
@@ -686,6 +728,28 @@ export default function WorkspacePage() {
           )}
         </main>
       </div>
+
+      <InPageConfirmModal
+        open={Boolean(confirmModal)}
+        title={confirmModal?.title || "Confirm Action"}
+        message={confirmModal?.message || ""}
+        confirmLabel={confirmModal?.confirmLabel || "Delete"}
+        variant="danger"
+        loading={confirmLoading}
+        onCancel={() => {
+          if (!confirmLoading) setConfirmModal(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmModal) return;
+          setConfirmLoading(true);
+          try {
+            await confirmModal.onConfirm();
+          } finally {
+            setConfirmLoading(false);
+            setConfirmModal(null);
+          }
+        }}
+      />
     </div>
   );
 }

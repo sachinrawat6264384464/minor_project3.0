@@ -2,10 +2,12 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import { ArrowUp, Square, X, Zap } from "lucide-react";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
+import InPageConfirmModal from "@/components/ui/InPageConfirmModal";
 import { apiRequest, ApiError } from "@/lib/api";
 import { setActiveWorkspaceId } from "@/lib/workspaceSession";
 import { useChatQueueStore, WELCOME_MESSAGE } from "@/lib/chatQueueStore";
@@ -21,6 +23,8 @@ export default function ResearchChatPage() {
   const [strategy, setStrategy] = useState<"hybrid" | "dense" | "bm25">("hybrid");
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearingChat, setClearingChat] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const projectChat = useChatQueueStore((s) => s.byProject[projectId]);
@@ -101,15 +105,22 @@ export default function ResearchChatPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleClearChat = async () => {
-    if (!confirm("Clear current conversation history and queued messages?")) return;
+  const handleClearChat = () => {
+    setShowClearConfirm(true);
+  };
+
+  const executeClearChat = async () => {
     try {
+      setClearingChat(true);
       if (projectId) {
         await clearHistory(projectId);
       }
       setSelectedCitation(null);
     } catch (err: any) {
       setProjectError(err?.message || "Failed to clear conversation history.");
+    } finally {
+      setClearingChat(false);
+      setShowClearConfirm(false);
     }
   };
 
@@ -528,18 +539,30 @@ export default function ResearchChatPage() {
 
               {/* Card Footer */}
               <div className="pt-6 border-t border-slate-100 mt-6">
-                <button
-                  type="button"
-                  onClick={() => alert(`Opening PDF anchor for Page ${selectedCitation.page_number}`)}
-                  className="w-full py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs shadow-royal transition"
+                <Link
+                  href={`/papers/${selectedCitation.paper_id}`}
+                  className="block w-full py-2.5 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-bold text-xs text-center shadow-royal transition"
                 >
-                  Open Full Document at Page {selectedCitation.page_number}
-                </button>
+                  Open Paper Details (Page {selectedCitation.page_number})
+                </Link>
               </div>
             </div>
           )}
         </div>
       </div>
+
+      <InPageConfirmModal
+        open={showClearConfirm}
+        title="Clear Conversation History"
+        message="Clear all current chat messages and queued prompts in this workspace?"
+        confirmLabel="Clear Chat"
+        variant="danger"
+        loading={clearingChat}
+        onCancel={() => {
+          if (!clearingChat) setShowClearConfirm(false);
+        }}
+        onConfirm={executeClearChat}
+      />
     </div>
   );
 }

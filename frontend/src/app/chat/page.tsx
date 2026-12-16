@@ -14,6 +14,7 @@ export default function ChatEntryPage() {
   const [title, setTitle] = useState("");
   const [topic, setTopic] = useState("");
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
 
   useEffect(() => {
@@ -40,6 +41,7 @@ export default function ChatEntryPage() {
     if (!title.trim() || !topic.trim()) return;
     try {
       setCreating(true);
+      setCreateError(null);
       const created = await apiRequest<Project>("/projects", {
         method: "POST",
         body: JSON.stringify({
@@ -51,7 +53,7 @@ export default function ChatEntryPage() {
       window.dispatchEvent(new CustomEvent("researchlens:workspace-updated", { detail: { projectId: created.id } }));
       router.push(`/chat/${created.id}`);
     } catch (err: any) {
-      alert("Failed to create workspace: " + (err?.message || err));
+      setCreateError("Failed to create workspace: " + (err?.message || err));
     } finally {
       setCreating(false);
     }
@@ -81,6 +83,11 @@ export default function ChatEntryPage() {
             </div>
 
             <form onSubmit={handleCreateAndOpenChat} className="space-y-3">
+              {createError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                  {createError}
+                </div>
+              )}
               <input
                 type="text"
                 required

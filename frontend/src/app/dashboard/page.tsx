@@ -14,6 +14,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [isUnauthenticated, setIsUnauthenticated] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   
   // Form State
   const [title, setTitle] = useState("");
@@ -58,6 +59,7 @@ export default function DashboardPage() {
     if (!title || !topic) return;
 
     try {
+      setCreateError(null);
       const newProj = await apiRequest<Project>("/projects", {
         method: "POST",
         body: JSON.stringify({
@@ -73,7 +75,7 @@ export default function DashboardPage() {
       setTopic("");
       setQuestion("");
     } catch (err: any) {
-      alert("Failed to create project: " + (err?.message || err));
+      setCreateError("Failed to create project: " + (err?.message || err));
     }
   };
 
@@ -207,6 +209,11 @@ export default function DashboardPage() {
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white text-black rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-royal-border max-h-[90vh] overflow-y-auto">
             <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-4">Create New Research Project</h3>
+            {createError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                {createError}
+              </div>
+            )}
             
             <form onSubmit={handleCreateProject} className="space-y-4">
               <div>

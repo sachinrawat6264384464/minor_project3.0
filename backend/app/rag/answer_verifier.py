@@ -4,20 +4,39 @@ from typing import Any, Dict, List, Set
 from app.rag.evidence_validator import _extract_numbers, normalize_text_for_matching
 
 _SOURCE_TAG_RE = re.compile(
-    r"\[Source\s+(\d+)(?:[^\]]*?Page\s+(\d+))?[^\]]*\]",
+    r"[\[\(]Source\s+(\d+)(?:[^\]\)]*?Page\s+(\d+))?[^\]\)]*[\]\)]",
     re.IGNORECASE,
+)
+
+_NON_FACTUAL_DISCLOSURE_RE = re.compile(
+    r"(?i)(?:not\s+explicitly\s+mentioned|no\s+specific|no\s+contradictory|no\s+information|"
+    r"nahi\s+di\s+gayi|nahi\s+hai|nahin\s+hai|direct\s+comparison\s+nahi|does\s+not\s+explicitly)",
 )
 
 _GENERIC_WORDS: Set[str] = {
     "paper", "papers", "study", "studies", "research", "researchers", "authors",
     "method", "methods", "methodology", "approach", "approaches", "model", "models",
-    "system", "systems", "result", "results", "finding", "findings", "section",
+    "system", "systems", "result", "results", "finding", "findings", "section", "sections",
     "however", "moreover", "furthermore", "therefore", "although", "because",
     "between", "across", "using", "based", "shows", "showed", "reported", "reports",
     "compared", "comparison", "evidence", "workspace", "uploaded", "documents",
     "direct", "answer", "summary", "conclusion", "limitations", "limitation",
-    "source", "page", "paragraph", "supported", "directly", "interpretation",
+    "source", "page", "pages", "paragraph", "supported", "directly", "interpretation",
+    "count", "total", "information", "related", "future", "directions", "development",
+    # Common Hinglish / Roman Hindi words so cross-lingual paraphrases aren't penalized
+    "kya", "hai", "hain", "nahi", "nhi", "diya", "gaya", "gayi", "gaye", "lekin",
+    "sakte", "sakta", "sakti", "hum", "aap", "iska", "iske", "iski", "uske", "uski",
+    "kuchh", "kuch", "baare", "bare", "jankari", "jaise", "chahiye", "hota", "hoti",
+    "hote", "liye", "karne", "karte", "karta", "kiya", "rahi", "rahe", "mein",
+    "milega", "bataya", "batao", "samjhao", "kitne", "kitna", "kitni", "kaun",
+    "konsa", "konse", "wale", "wala", "wali", "yaha", "waha", "abhi", "isliye",
+    "kyunki", "agar", "phir", "pehle", "baad", "isme", "esme", "bhi", "bta",
 }
+
+_HINGLISH_DETECT_RE = re.compile(
+    r"\b(?:hai|hain|nahi|diya|gaya|lekin|sakte|hum|iske|kuchh|baare|jankari|jaise|chahiye|kitne|mein|aur)\b",
+    re.IGNORECASE,
+)
 
 
 class AnswerVerifier:
@@ -93,6 +112,7 @@ class AnswerVerifier:
         self,
         claim: str,
         selected_chunks: List[Dict[str, Any]],
+        extra_context_text: str = "",
     ) -> Dict[str, Any]:
         # Strip inline citation tags before checking numbers and textual overlap
         claim_without_tags = _SOURCE_TAG_RE.sub("", claim).strip()
@@ -117,12 +137,13 @@ class AnswerVerifier:
             f"{c.get('content', '')} {c.get('parent_section_content', '')} {c.get('neighbor_context', '')}"
             for c in target_chunks
         )
+        if extra_context_text:
+            combined_evidence = f"{combined_evidence} {extra_context_text}"
         norm_evidence = normalize_text_for_matching(combined_evidence)
 
-        # 1. Numeric verification: any figures cited in the claim must appear in the target chunks
+        # 1. Numeric verification: any figures cited in the claim must appear in target chunks or verified catalog
         claim_numbers = _extract_numbers(claim_without_tags)
         evidence_numbers = _extract_numbers(combined_evidence)
-        # Allow tiny ordinal numbers (1, 2, 3) often used in prose bullets unless percentage/decimal
         significant_claim_nums = {
             num for num in claim_numbers
             if "." in num or len(num) >= 2 or num not in {"1", "2", "3"}
@@ -136,20 +157,26 @@ class AnswerVerifier:
                 "missing_numbers": missing_numbers,
             }
 
-        # 2. Content word grounding check
+        # 2. Content word grounding check (cross-lingual safe for Hindi/Hinglish answers over English PDFs)
+        is_cross_lingual = bool(re.search(r"[^\x00-\x7F]", claim_without_tags)) or len(
+            _HINGLISH_DETECT_RE.findall(claim_without_tags)
+        ) >= 1
+
         claim_words = [
             w for w in re.findall(r"[a-z0-9]{4,}", normalize_text_for_matching(claim_without_tags))
             if w not in _GENERIC_WORDS
         ]
         if not claim_words:
-            # Generic structural statement with no dubious numbers -> allow
             return {"claim": claim, "supported": True, "reason": "structural_statement"}
 
         ev_words = set(re.findall(r"[a-z0-9]{4,}", norm_evidence))
         matched = [w for w in set(claim_words) if w in ev_words]
         overlap_ratio = len(matched) / float(len(set(claim_words)))
 
-        if len(matched) >= 2 or overlap_ratio >= 0.30:
+        if is_cross_lingual:
+            if len(matched) >= 1 or cited_nums_in_claim:
+                return {"claim": claim, "supported": True, "reason": "cross_lingual_grounded"}
+        elif len(matched) >= 2 or overlap_ratio >= 0.30:
             return {"claim": claim, "supported": True, "reason": "grounded_in_evidence"}
 
         return {
@@ -165,6 +192,7 @@ class AnswerVerifier:
         query: str,
         selected_chunks: List[Dict[str, Any]],
         insufficient_evidence: bool = False,
+        extra_context_text: str = "",
     ) -> Dict[str, Any]:
         if insufficient_evidence or not selected_chunks:
             return {
@@ -179,12 +207,16 @@ class AnswerVerifier:
             }
 
         cit_check = self.verify_citations_in_text(answer, selected_chunks)
-        claims = self.extract_claims(answer)
+        q_norm = normalize_text_for_matching(query)
+        claims = [
+            c for c in self.extract_claims(answer)
+            if normalize_text_for_matching(c) != q_norm and not _NON_FACTUAL_DISCLOSURE_RE.search(c)
+        ]
 
         supported_count = 0
         unsupported_claims: List[Dict[str, Any]] = []
         for cl in claims:
-            res = self.verify_claim(cl, selected_chunks)
+            res = self.verify_claim(cl, selected_chunks, extra_context_text=extra_context_text)
             if res["supported"]:
                 supported_count += 1
             else:
@@ -250,13 +282,14 @@ class AnswerVerifier:
         text = _SOURCE_TAG_RE.sub(_replace_tag, text)
 
         if not verification_report.get("passed", True):
-            unsupported_n = len(verification_report.get("unsupported_claims") or [])
+            unsupported_list = verification_report.get("unsupported_claims") or []
+            has_numeric_issue = any(u.get("reason") == "unsupported_numeric_claim" for u in unsupported_list)
             fab_n = len(verification_report.get("fabricated_sources") or [])
-            if unsupported_n > 0 or fab_n > 0:
+            if has_numeric_issue or fab_n > 0:
                 if "**Verification Note:**" not in text:
                     text = (
                         text.rstrip()
-                        + "\n\n> **Verification Note:** Some claims or citations were flagged as unverified against the exact passages retrieved from your workspace and should be reviewed alongside the source cards."
+                        + "\n\n> **Verification Note:** Some claims or citations could not be strictly matched to a numeric value or valid source index and should be reviewed alongside the source cards."
                     )
 
         return text

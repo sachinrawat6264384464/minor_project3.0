@@ -30,9 +30,15 @@ def startup_event():
         init_db(db)
     finally:
         db.close()
-    # Warm up local embedding model in background so first chat query never blocks the event loop
+    # Warm up local embedding + reranker models in background so first chat query never blocks
     from app.rag.embeddings import embedding_service
-    threading.Thread(target=embedding_service._get_model, daemon=True).start()
+    from app.rag.reranker import reranker
+
+    def _warmup_models():
+        embedding_service._get_model()
+        reranker._get_model()
+
+    threading.Thread(target=_warmup_models, daemon=True).start()
 
 # Health Check
 @app.get("/health", tags=["Health"])

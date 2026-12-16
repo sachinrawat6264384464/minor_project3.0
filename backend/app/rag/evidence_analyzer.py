@@ -86,7 +86,7 @@ class EvidenceAnalyzer:
                 paper_ids=paper_ids,
                 strategy="hybrid",
                 top_k=4,
-                use_reranker=True,
+                use_reranker=False,
             )
             for cc in counter_candidates:
                 cid = str(cc.get("id"))

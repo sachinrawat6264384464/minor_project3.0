@@ -9,10 +9,12 @@ export default function Navbar() {
 
   return (
     <header className="md:hidden sticky top-0 z-30 bg-royal-900 text-white px-4 py-3 flex items-center justify-between border-b border-royal-800 shadow-sm shrink-0">
-      <Link href="/dashboard" className="min-w-0">
-        <span className="font-extrabold text-sm tracking-tight text-white block truncate">
-          ResearchLens.ai
-        </span>
+      <Link href="/dashboard" className="min-w-0 flex items-center">
+        <img
+          src="/images/researchlens-logo-dark.png"
+          alt="ResearchLens"
+          className="h-8 w-auto object-contain object-left"
+        />
       </Link>
 
       <button

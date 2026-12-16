@@ -228,3 +228,69 @@ def test_chat_endpoint_layer7_bounded_retry_and_sanitization(l5_env):
     assert "Page 3]" in bad_body["content"]
     assert "Verification Note:" in bad_body["content"]
     assert bad_body["verification"]["passed"] is False
+
+
+def test_hinglish_metadata_page_count_passes_cleanly_without_false_note(l5_env):
+    client, SessionFactory = l5_env
+    db = SessionFactory()
+    try:
+        user = User(
+            email="l5_hinglish@example.com",
+            username="l5_hinglish",
+            hashed_password=get_password_hash("StrongPass!2026"),
+            role="researcher",
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        proj = Project(title="Hinglish Catalog Test", research_topic="Autonomous Agents", user_id=user.id)
+        db.add(proj)
+        db.commit()
+        db.refresh(proj)
+
+        paper = Paper(project_id=proj.id, title="From Zero to Evolved", year=2026, ingestion_status="INDEXED")
+        db.add(paper)
+        db.commit()
+        db.refresh(paper)
+
+        txt = "Future research directions include human-AI collaborative model development and agent scaling."
+        embs = embedding_service.embed_documents([txt])
+        db.add(
+            DocumentChunk(
+                paper_id=paper.id,
+                project_id=proj.id,
+                chunk_index=0,
+                content=txt,
+                section_name="Discussion",
+                page_number=40,
+                embedding=embs[0],
+            )
+        )
+        db.commit()
+        proj_id = proj.id
+        token = create_access_token(subject=user.id)
+    finally:
+        db.close()
+
+    hinglish_reply = (
+        "### Paper ki Future Directions aur Page Count\n\n"
+        "- **Page Count:** Is paper mein **40** indexed pages hain.\n"
+        "- **Future Directions:** Authors ne human-AI collaborative model development aur agent scaling suggest ki hai [Source 1 — Page 40]."
+    )
+    mock_gen = AsyncMock(return_value={"answer": hinglish_reply, "provider": "cloudflare"})
+    with patch("app.api.routes.chat.llm_service.generate_grounded_answer", new=mock_gen):
+        resp = client.post(
+            "/api/v1/chat",
+            json={"project_id": proj_id, "message": "e paper me kitne pages he aur future directions kya hain?"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert resp.status_code == 200
+    assert mock_gen.call_count == 1
+    assert "Page Count: 40" in mock_gen.call_args.kwargs.get("workspace_catalog", "")
+    body = resp.json()
+    assert body["verification"]["passed"] is True
+    assert "Verification Note:" not in body["content"]
+    assert "40" in body["content"]
+

@@ -146,7 +146,11 @@ class LLMService:
             return query
 
         target_provider = provider_override or self.provider
-        sys_p = "Extract 4 to 8 concise English academic search keywords for this research question. Output ONLY the keywords on one line, no explanation."
+        sys_p = (
+            "Extract 3 to 6 concise English academic search keywords for this question over saved research papers "
+            "('workspace' means the saved research paper collection, NOT an office desk). "
+            "Output ONLY space-separated keywords on one line, with zero extra explanation."
+        )
         usr_p = f"Question: {query}"
 
         translated: Optional[str] = None
@@ -156,7 +160,7 @@ class LLMService:
             elif target_provider == "groq" and self.groq_api_key:
                 translated = await self._call_groq(sys_p, usr_p)
             elif target_provider == "cloudflare" and self.cloudflare_account_id and self.cloudflare_api_token:
-                translated = await self._call_cloudflare(sys_p, usr_p, max_tokens=45)
+                translated = await self._call_cloudflare(sys_p, usr_p, max_tokens=30)
             elif target_provider == "openai" and self.openai_api_key:
                 from openai import AsyncOpenAI
                 client = AsyncOpenAI(api_key=self.openai_api_key)
@@ -164,18 +168,19 @@ class LLMService:
                     model=self.openai_model,
                     messages=[{"role": "system", "content": sys_p}, {"role": "user", "content": usr_p}],
                     temperature=0.0,
-                    max_tokens=40,
+                    max_tokens=30,
                 )
                 translated = resp.choices[0].message.content
             elif target_provider == "ollama":
-                translated = await self._call_ollama(sys_p, usr_p, max_tokens=45)
+                translated = await self._call_ollama(sys_p, usr_p, max_tokens=30)
         except Exception:
             translated = None
 
         if translated:
-            clean = re.sub(r"\s+", " ", translated).strip().strip('"\'')
-            if clean and len(clean) >= 3:
-                return f"{clean} {query}"
+            clean = re.sub(r"[,:;.\n]+", " ", translated)
+            words = [w for w in clean.split() if len(w) >= 2][:6]
+            if words:
+                return f"{' '.join(words)} {query}"
         return query
 
     @staticmethod
@@ -208,6 +213,7 @@ class LLMService:
         evidence_summary: Optional[Dict[str, Any]] = None,
         query_intent: Optional[str] = None,
         strict_verification_retry: bool = False,
+        workspace_catalog: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Generate answer grounded strictly in retrieved passages using the active provider
@@ -231,11 +237,18 @@ class LLMService:
         }
         max_dense = max((float(p.get("dense_score") or 0.0) for p in retrieved_passages), default=0.0)
         max_sparse = max((float(p.get("sparse_score") or 0.0) for p in retrieved_passages), default=0.0)
+        catalog_lower = (workspace_catalog or "").lower()
         has_token_overlap = any(
             bool(q_tokens & set(re.findall(r"[a-z0-9]{3,}", str(p.get("content", "")).lower())))
             for p in retrieved_passages
         ) if q_tokens else True
-        weak_evidence = (not has_token_overlap) and (max_dense < 0.52) and (max_sparse <= 0.0)
+        if not has_token_overlap and catalog_lower and q_tokens:
+            has_token_overlap = bool(q_tokens & set(re.findall(r"[a-z0-9]{3,}", catalog_lower)))
+        is_metadata_query = bool(
+            workspace_catalog
+            and re.search(r"\b(?:page|pages|section|sections|author|authors|doi|year|chunk|chunks|kitne|kitna|paper|papers|title)\b", query or "", re.IGNORECASE)
+        )
+        weak_evidence = (not has_token_overlap) and (not is_metadata_query) and (max_dense < 0.52) and (max_sparse <= 0.0)
         if weak_evidence:
             return {
                 "answer": lang_profile["insufficient"] + self.format_paper_references(workspace_papers, lang_key),
@@ -249,10 +262,11 @@ class LLMService:
         if compressed_context and compressed_context.strip():
             context_str = compressed_context
         else:
-            context_str = "\n\n".join([
+            passages_str = "\n\n".join([
                 f"[Source {i+1} | Paper: {p.get('paper', {}).get('title', 'Paper')} | Page {p.get('page_number', 1)} | Section: {p.get('section_name', 'Text')} | Paragraph #{p.get('paragraph_number') or ((p.get('chunk_index') or 0) + 1)}]\n{str(p.get('content', ''))[:max_passage_chars]}"
                 for i, p in enumerate(retrieved_passages)
             ])
+            context_str = f"{workspace_catalog}\n\n{passages_str}" if workspace_catalog else passages_str
 
         has_counter = bool(evidence_summary and evidence_summary.get("counter_evidence_count", 0) > 0)
         structured_intents = {
@@ -268,25 +282,27 @@ class LLMService:
             p.get("paper_id") for p in retrieved_passages if p.get("paper_id")
         }) >= 2
 
-        extra_rules: List[str] = []
+        extra_rules: List[str] = [
+            "6. VERIFIED WORKSPACE METADATA & CONCISE STYLE: If a 'Verified Workspace Paper Catalog' is provided in context, use it for exact page counts, chunk counts, section lists, authors, years, and DOIs. Answer directly without repeating the user's question or duplicating bullet lists."
+        ]
         if has_counter or compressed_context or use_structured_sections:
             extra_rules.append(
-                "6. LAYER 6 STRUCTURED SYNTHESIS: Clearly separate directly supported findings from interpretations or open questions, and explicitly note what is NOT found in the uploaded documents. Never treat an absence of evidence as proof of a research gap."
+                "7. LAYER 6 STRUCTURED SYNTHESIS: Clearly separate directly supported findings from open questions. Only include sections (e.g., Comparison, Contradictions, Limitations) that are directly relevant to what the user asked — do NOT add filler headings just to say 'no information'."
             )
         if use_structured_sections:
             extra_rules.append(
-                "7. ACADEMIC SECTIONS: When supported by the passages, organize with clear headings: ### Direct Answer, ### Supporting Findings, ### Cross-Paper / Contradictory Evidence (when applicable), ### Limitations & Open Gaps, and ### Conclusion."
+                "8. FORMATTING: Use concise Markdown subheadings matching the user's question parts, clear bullet points with inline citations like [Source 1 — Page 4], and a brief 1-2 sentence takeaway only if helpful."
             )
         if strict_verification_retry:
             extra_rules.append(
-                f"8. STRICT VERIFICATION MODE: You may ONLY cite [Source 1] through [Source {len(retrieved_passages)}] with exact matching Page numbers from the context. Do NOT mention any number, metric, or percentage unless it appears verbatim in the cited source passage."
+                f"9. STRICT VERIFICATION MODE: You may ONLY cite [Source 1] through [Source {len(retrieved_passages)}] with exact matching Page numbers from the context. Do NOT mention any number, metric, or percentage unless it appears verbatim in the cited source passage or Verified Workspace Paper Catalog."
             )
 
         system_prompt = (
             "You are a helpful, rigorous Academic Research Assistant.\n"
             "STRICT RULES:\n"
             "1. GROUNDING ONLY: Answer ONLY using facts explicitly present in the Retrieved Academic Context below. Do NOT invent claims, datasets, metrics, or outside knowledge.\n"
-            "2. INSUFFICIENT EVIDENCE: If the provided passages do not answer the question, clearly say that the workspace papers do not contain that information.\n"
+            "2. INSUFFICIENT EVIDENCE: If the provided passages and metadata do not answer the question, clearly say that the workspace papers do not contain that information.\n"
             f"3. LANGUAGE MIRRORING: Respond strictly in {lang_profile['name']}. Keep technical terms accurate while matching the user's language.\n"
             "4. CLEAN STRUCTURE & FORMATTING: Use clean Markdown headings (### Heading), blank lines between sections, bold key terms, and crisp bullet points.\n"
             "5. PAGE & PARAGRAPH CITATIONS: Support every key point with exact source tags showing Source number, Page, Section, and Paragraph, e.g. [Source 1 — Page 2, Section: Abstract, Paragraph #1]."

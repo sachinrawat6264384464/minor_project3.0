@@ -1,6 +1,7 @@
 import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List, Optional
 import re
@@ -9,7 +10,7 @@ from pydantic import BaseModel
 from app.db.session import get_db
 from app.models.user import User
 from app.models.project import Project
-from app.models.paper import Paper
+from app.models.paper import Paper, PaperSection
 from app.models.chunk import DocumentChunk
 from app.models.chat import Conversation, Message
 from app.schemas.chat import ChatRequest, MessageResponse, ConversationResponse
@@ -258,6 +259,73 @@ async def assistant_chat(
         "citations": []
     }
 
+def _build_workspace_catalog_block(
+    db: Session,
+    project_id: str,
+    paper_ids: Optional[List[str]] = None,
+) -> str:
+    """
+    Build verified DB-grounded paper metadata & structural counts (page count, chunk count,
+    sections, authors, year, DOI) so the assistant accurately answers structural questions
+    such as 'how many pages are in this paper?' alongside semantic RAG queries.
+    """
+    pq = db.query(Paper).filter(Paper.project_id == project_id)
+    if paper_ids:
+        pq = pq.filter(Paper.id.in_(paper_ids))
+    papers = pq.order_by(Paper.created_at.desc()).all()
+    if not papers:
+        return ""
+
+    chunk_stats_rows = (
+        db.query(
+            DocumentChunk.paper_id,
+            func.count(DocumentChunk.id),
+            func.max(DocumentChunk.page_number),
+        )
+        .filter(DocumentChunk.project_id == project_id)
+        .group_by(DocumentChunk.paper_id)
+        .all()
+    )
+    chunk_stats = {row[0]: (int(row[1] or 0), int(row[2] or 0)) for row in chunk_stats_rows}
+
+    sec_rows = (
+        db.query(PaperSection.paper_id, PaperSection.section_name, PaperSection.end_page)
+        .join(Paper, Paper.id == PaperSection.paper_id)
+        .filter(Paper.project_id == project_id)
+        .all()
+    )
+    sec_names_by_paper: dict = {}
+    sec_max_page_by_paper: dict = {}
+    for pid, sname, end_p in sec_rows:
+        if sname and sname not in sec_names_by_paper.setdefault(pid, []):
+            sec_names_by_paper[pid].append(sname)
+        sec_max_page_by_paper[pid] = max(sec_max_page_by_paper.get(pid, 0), int(end_p or 0))
+
+    lines = [
+        "### Verified Workspace Paper Catalog & Page/Structure Metadata",
+        f"Total Papers in Scope: {len(papers)}",
+    ]
+    for p in papers[:10]:
+        chunk_cnt, max_chunk_p = chunk_stats.get(p.id, (0, 0))
+        max_sec_p = sec_max_page_by_paper.get(p.id, 0)
+        total_pages = max(max_chunk_p, max_sec_p, 1 if chunk_cnt > 0 else 0)
+        authors_list = p.authors if isinstance(p.authors, list) else []
+        authors_str = ", ".join(str(a) for a in authors_list[:4]) or "N/A"
+        sections = [s for s in sec_names_by_paper.get(p.id, []) if s][:10]
+        coverage_label = (
+            f"{total_pages} indexed pages"
+            if total_pages > 1
+            else ("1 page / abstract summary" if chunk_cnt > 0 else "0 indexed pages")
+        )
+        lines.append(
+            f"- Title: {p.title} | Year: {p.year or p.publication_year or 'N/A'} | "
+            f"DOI: {p.doi or 'N/A'} | Authors: {authors_str} | "
+            f"Page Count: {total_pages} ({coverage_label}) | Chunks: {chunk_cnt} | "
+            f"Sections: {', '.join(sections) if sections else 'General'}"
+        )
+    return "\n".join(lines)
+
+
 @router.post("", response_model=MessageResponse)
 async def chat_with_collection(
     chat_in: ChatRequest,
@@ -324,10 +392,14 @@ async def chat_with_collection(
                 base_top_k=top_k_val,
                 trace=trace,
             ),
-            timeout=45.0,
+            timeout=75.0,
         )
     except asyncio.TimeoutError:
-        trace.record_error("Retrieval stage timed out after 45s", timed_out=True)
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        trace.record_error("Retrieval stage timed out after 75s", timed_out=True)
         plan = await query_planner.plan(
             query=chat_in.message,
             provider_override=effective_provider,
@@ -365,6 +437,12 @@ async def chat_with_collection(
         setattr(assistant_msg, "rag_trace", trace_payload)
         return assistant_msg
 
+    workspace_catalog_block = _build_workspace_catalog_block(
+        db=db,
+        project_id=project.id,
+        paper_ids=chat_in.paper_ids,
+    )
+
     # 4. Layer 4 Evidence Analysis & Layer 5 Compression
     trace.start_stage("evidence_analysis")
     evidence_bundle = await run_in_threadpool(
@@ -386,6 +464,7 @@ async def chat_with_collection(
         chunks=evidence_bundle["chunks"],
         evidence_bundle=evidence_bundle,
         provider=effective_provider,
+        workspace_catalog=workspace_catalog_block,
     )
     trace.end_stage("context_compression")
     comp_stats = prepared_ctx.get("stats") or {}
@@ -413,6 +492,7 @@ async def chat_with_collection(
                 compressed_context=prepared_ctx["compressed_context"],
                 evidence_summary=evidence_bundle["summary"],
                 query_intent=plan.intent,
+                workspace_catalog=workspace_catalog_block,
             ),
             timeout=60.0,
         )
@@ -435,6 +515,7 @@ async def chat_with_collection(
         query=chat_in.message,
         selected_chunks=selected_chunks,
         insufficient_evidence=bool(llm_res.get("insufficient_evidence")),
+        extra_context_text=workspace_catalog_block,
     )
     if (
         verification_report.get("needs_retry")
@@ -455,6 +536,7 @@ async def chat_with_collection(
                     evidence_summary=evidence_bundle["summary"],
                     query_intent=plan.intent,
                     strict_verification_retry=True,
+                    workspace_catalog=workspace_catalog_block,
                 ),
                 timeout=45.0,
             )
@@ -463,6 +545,7 @@ async def chat_with_collection(
                 query=chat_in.message,
                 selected_chunks=selected_chunks,
                 insufficient_evidence=bool(retry_res.get("insufficient_evidence")),
+                extra_context_text=workspace_catalog_block,
             )
             if retry_report["faithfulness_score"] >= verification_report["faithfulness_score"]:
                 llm_res = retry_res

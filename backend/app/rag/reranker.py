@@ -1,6 +1,7 @@
 from typing import List, Dict, Any, Optional
 import os
 import re
+import threading
 
 
 class CrossEncoderReranker:
@@ -13,14 +14,23 @@ class CrossEncoderReranker:
 
     def __init__(self):
         self._model = None
+        self._lock = threading.Lock()
 
     def _get_model(self):
-        if self._model is None:
-            # Avoid blocking on network downloads when HF_HUB_OFFLINE is set or model isn't cached
+        if self._model is not None:
+            return self._model
+        with self._lock:
+            if self._model is not None:
+                return self._model
             offline = os.getenv("HF_HUB_OFFLINE", "").lower() in ("1", "true", "yes")
             try:
                 from sentence_transformers import CrossEncoder
-                self._model = CrossEncoder(self.MODEL_NAME, local_files_only=offline)
+                try:
+                    self._model = CrossEncoder(self.MODEL_NAME, local_files_only=True)
+                except Exception:
+                    if offline:
+                        raise
+                    self._model = CrossEncoder(self.MODEL_NAME)
             except Exception as e:
                 print(f"Reranker load note: {e}. Using lexical-hybrid pairwise reranker fallback.")
                 self._model = False
@@ -56,8 +66,8 @@ class CrossEncoderReranker:
         model = self._get_model()
         if model:
             try:
-                pairs = [[query, c.get("content", "")] for c in candidates]
-                scores = model.predict(pairs)
+                pairs = [[query, str(c.get("content", ""))[:600]] for c in candidates]
+                scores = model.predict(pairs, batch_size=16)
 
                 reranked = []
                 for idx, score in enumerate(scores):

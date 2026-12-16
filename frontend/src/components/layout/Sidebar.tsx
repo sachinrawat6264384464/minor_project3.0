@@ -150,10 +150,13 @@ export default function Sidebar({ projectId }: SidebarProps) {
     <>
       <div className="flex flex-col min-h-0 flex-1 overflow-hidden">
         {/* Brand Header */}
-        <div className="flex items-start justify-between gap-2 mb-5 px-2 shrink-0">
+        <div className="flex items-center justify-between gap-2 mb-5 px-1 shrink-0">
           <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="block min-w-0">
-            <h1 className="font-extrabold text-white text-base sm:text-lg leading-tight tracking-tight">ResearchLens.ai</h1>
-            <p className="text-[10px] sm:text-[11px] text-royal-400 font-semibold uppercase tracking-wider">AI Research Platform</p>
+            <img
+              src="/images/researchlens-logo-dark.png"
+              alt="ResearchLens — Read, Search, Analyze, Compare"
+              className="h-11 sm:h-12 w-auto max-w-full object-contain object-left"
+            />
           </Link>
 
           {isMobileDrawer && (

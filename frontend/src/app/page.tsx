@@ -24,16 +24,13 @@ export default function LandingPage() {
         <header className="max-w-7xl mx-auto flex items-center justify-between gap-2 pointer-events-auto">
           
           {/* Left: Logo & Platform Identity */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white text-black font-black text-xs sm:text-sm flex items-center justify-center shadow-[0_0_20px_rgba(255,255,255,0.7)] shrink-0">
-              AI
-            </div>
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm sm:text-lg font-black tracking-tight uppercase font-sans text-white truncate">
-                ResearchLens<span className="text-slate-400">.ai</span>
-              </span>
-            </div>
-          </div>
+          <Link href="/" className="flex items-center min-w-0 shrink-0">
+            <img
+              src="/images/researchlens-logo-dark.png"
+              alt="ResearchLens — Read, Search, Analyze, Compare"
+              className="h-9 sm:h-11 w-auto max-w-[200px] sm:max-w-[260px] object-contain object-left"
+            />
+          </Link>
 
           {/* Right: Authentication Action Buttons (Opens Chatbot Concierge Directly) */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
@@ -139,19 +136,13 @@ export default function LandingPage() {
 
         <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 mb-10 pt-10 border-t border-white/10">
           <div>
-            <div className="flex items-center gap-2.5 mb-3">
-              <div className="w-7 h-7 rounded bg-white text-black font-black text-xs flex items-center justify-center shadow-[0_0_15px_rgba(255,255,255,0.7)]">
-                AI
-              </div>
-              <div>
-                <span className="text-sm font-black text-white uppercase font-sans tracking-tight block leading-tight">
-                  ResearchLens<span className="text-slate-400">.ai</span>
-                </span>
-                <span className="text-[10px] font-mono text-slate-300 font-semibold tracking-wider uppercase block">
-                  AI Research Intelligence
-                </span>
-              </div>
-            </div>
+            <Link href="/" className="inline-block mb-3">
+              <img
+                src="/images/researchlens-logo-dark.png"
+                alt="ResearchLens — Read, Search, Analyze, Compare"
+                className="h-10 sm:h-11 w-auto object-contain object-left"
+              />
+            </Link>
             <p className="text-[11px] leading-relaxed text-slate-500">
               End-to-end academic literature organization, evidence-backed research Q&amp;A, and structured gap discovery.
             </p>

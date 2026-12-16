@@ -177,9 +177,9 @@ class MultiHopRetriever:
                         existing["graph_score"] = ch["graph_score"]
             return added_count
 
-        # HOP 1: Initial hybrid retrieval
+        # HOP 1: Initial hybrid retrieval (bounded to top 2 seed queries for fast WAN latency)
         hop1_new = 0
-        for sq in seed_queries[:3]:
+        for sq in seed_queries[:2]:
             res = single_query_fn(
                 db=db,
                 project_id=project_id,
@@ -193,7 +193,7 @@ class MultiHopRetriever:
         distinct_papers = {c.get("paper_id") for c in chunk_map.values() if c.get("paper_id")}
         hop_traces.append({
             "hop": 1,
-            "queries": seed_queries[:3],
+            "queries": seed_queries[:2],
             "new_chunks": hop1_new,
             "papers_covered": len(distinct_papers),
             "stop_reason": None,

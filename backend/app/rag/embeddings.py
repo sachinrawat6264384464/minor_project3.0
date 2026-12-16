@@ -1,4 +1,5 @@
 import numpy as np
+import threading
 from typing import List
 from app.core.config import settings
 
@@ -6,10 +7,15 @@ class LocalEmbeddingService:
     def __init__(self):
         self.model_name = settings.EMBEDDING_MODEL_NAME
         self._model = None
+        self._lock = threading.Lock()
         self._dimension = 384  # Standard bge-small-en-v1.5 dimension
 
     def _get_model(self):
-        if self._model is None:
+        if self._model is not None:
+            return self._model
+        with self._lock:
+            if self._model is not None:
+                return self._model
             try:
                 from sentence_transformers import SentenceTransformer
                 try:

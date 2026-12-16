@@ -132,6 +132,7 @@ class ContextCompressor:
         evidence_bundle: Optional[Dict[str, Any]] = None,
         provider: str = "cloudflare",
         token_budget: Optional[int] = None,
+        workspace_catalog: Optional[str] = None,
     ) -> Dict[str, Any]:
         if token_budget is None:
             token_budget = 1400 if (provider or "").lower() == "ollama" else 3000
@@ -181,8 +182,11 @@ class ContextCompressor:
             if matrix_lines:
                 matrix_block = "\n".join(matrix_lines)
 
+        catalog_block = (workspace_catalog or "").strip()
+        catalog_tokens = _estimate_tokens(catalog_block)
         matrix_tokens = _estimate_tokens(matrix_block)
-        chunk_budget = max(400, token_budget - min(matrix_tokens, int(token_budget * 0.25)))
+        reserved = min(matrix_tokens + catalog_tokens, int(token_budget * 0.35))
+        chunk_budget = max(350, token_budget - reserved)
 
         for chunk in deduped:
             source_num = len(selected_chunks) + 1
@@ -238,8 +242,11 @@ class ContextCompressor:
         for pid in paper_order:
             grouped_blocks.append(f"=== Paper: {titles_by_paper[pid]} ===\n" + "\n\n".join(blocks_by_paper[pid]))
 
-        context_sections = ["\n\n".join(grouped_blocks)]
-        if matrix_block and (_estimate_tokens(context_sections[0]) + matrix_tokens <= token_budget):
+        context_sections = []
+        if catalog_block:
+            context_sections.append(catalog_block)
+        context_sections.append("\n\n".join(grouped_blocks))
+        if matrix_block and (_estimate_tokens("\n\n".join(context_sections)) + matrix_tokens <= token_budget):
             context_sections.append(matrix_block)
 
         final_context = "\n\n".join(s for s in context_sections if s)

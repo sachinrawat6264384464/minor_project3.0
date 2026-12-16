@@ -1,4 +1,5 @@
 import re
+import uuid
 from collections import deque
 from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy.orm import Session
@@ -133,13 +134,12 @@ class GraphRAGService:
             attrs = dict(extra_attrs or {})
             attrs["paper_ids"] = [paper_id] if paper_id else []
             ent = GraphEntity(
+                id=str(uuid.uuid4()),
                 project_id=project_id,
                 name=clean_name,
                 entity_type=entity_type,
                 attributes=attrs,
             )
-            db.add(ent)
-            db.flush()
             entity_cache[key] = ent
             return ent
 
@@ -156,13 +156,13 @@ class GraphRAGService:
                 return
             rel_keys.add(rkey)
             rel = GraphRelationship(
+                id=str(uuid.uuid4()),
                 project_id=project_id,
                 source_id=source.id,
                 target_id=target.id,
                 relation_type=relation_type,
                 confidence=confidence,
             )
-            db.add(rel)
             relationships_created.append(rel)
 
         paper_entities_by_id: Dict[str, GraphEntity] = {}
@@ -274,6 +274,11 @@ class GraphRAGService:
                 if cited:
                     add_relationship(src_ent, tgt_ent, "CITES", confidence="HIGH")
 
+        if entity_cache:
+            db.add_all(list(entity_cache.values()))
+            db.flush()
+        if relationships_created:
+            db.add_all(relationships_created)
         db.commit()
         return {
             "entity_count": len(entity_cache),

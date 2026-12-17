@@ -296,6 +296,7 @@ class LLMService:
         extra_rules: List[str] = [
             "6. VERIFIED WORKSPACE METADATA & CONCISE STYLE: If a 'Verified Workspace Paper Catalog' is provided in context, use it for exact page counts, chunk counts, section lists, authors, years, and DOIs. Answer directly without repeating the user's question or duplicating bullet lists.",
             "7. VERSION PROVENANCE & SAFETY: Preserve exact document Version labels (e.g. [Paper — Version 1 — Page 5]). Never mix claims from different versions without stating each version clearly, and highlight any Retraction or Correction notice prominently.",
+            "8. TABLE & FIGURE PRECISION: Never merge or confuse items from two adjacent tables or figures on the same page (e.g., if Table 13 lists endpoints and Table 14 lists Neo4j/Qdrant, keep their attributions strictly separate). When describing methodology/architecture, summarize the core Methodology / Framework / Pipeline stages FIRST before mentioning experimental setup tables.",
         ]
         if has_counter or compressed_context or use_structured_sections:
             extra_rules.append(
@@ -308,6 +309,11 @@ class LLMService:
         if strict_verification_retry:
             extra_rules.append(
                 f"9. STRICT VERIFICATION MODE: You may ONLY cite [Source 1] through [Source {len(retrieved_passages)}] with exact matching Page numbers from the context. Do NOT mention any number, metric, or percentage unless it appears verbatim in the cited source passage or Verified Workspace Paper Catalog."
+            )
+
+        if query and re.search(r"\b(?:graph\w*|garaph\w*|figure\w*|fig\.?\s*\d*|chart\w*|diagram\w*|plot\w*)\b", query, re.IGNORECASE):
+            extra_rules.append(
+                "10. GRAPHS & FIGURES REPORTING: If an 'Extracted Paper Figures & Graphs' section appears in context, clearly list each matching Figure/Graph with its Paper Title, Page Number, Figure Label, and what it depicts."
             )
 
         system_prompt = (

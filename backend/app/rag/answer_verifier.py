@@ -142,8 +142,25 @@ class AnswerVerifier:
         norm_evidence = normalize_text_for_matching(combined_evidence)
 
         # 1. Numeric verification: any figures cited in the claim must appear in target chunks or verified catalog
+        word_to_digit = {
+            "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+            "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+        }
         claim_numbers = _extract_numbers(claim_without_tags)
         evidence_numbers = _extract_numbers(combined_evidence)
+        ev_lower = combined_evidence.lower()
+        for word_num, dig in word_to_digit.items():
+            if re.search(rf"\b{word_num}\b", ev_lower):
+                evidence_numbers.add(dig)
+        # Allow section/table/figure labels when checking all selected chunks collectively
+        if target_chunks is not selected_chunks:
+            all_chunks_text = " ".join(
+                f"{c.get('content', '')} {c.get('parent_section_content', '')}" for c in selected_chunks
+            )
+            all_nums = _extract_numbers(all_chunks_text)
+            for m_tab in re.finditer(r"\b(?:table|figure|fig\.?|section)\s+(\d+(?:\.\d+)?)\b", claim_without_tags, re.IGNORECASE):
+                if m_tab.group(1) in all_nums:
+                    evidence_numbers.add(m_tab.group(1))
         significant_claim_nums = {
             num for num in claim_numbers
             if "." in num or len(num) >= 2 or num not in {"1", "2", "3"}

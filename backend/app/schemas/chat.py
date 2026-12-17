@@ -16,6 +16,18 @@ class CitationItem(BaseModel):
     version_label: Optional[str] = None
     publication_status: Optional[str] = None
 
+
+class FigureItem(BaseModel):
+    paper_id: str
+    paper_title: str
+    page_number: int
+    figure_number: Optional[str] = None
+    figure_label: str
+    caption: str
+    image_data_url: Optional[str] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+
 class ChatRequest(BaseModel):
     project_id: str
     message: str
@@ -31,6 +43,7 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     citations: List[CitationItem] = []
+    figures: List[FigureItem] = []
     verification: Optional[Dict[str, Any]] = None
     rag_trace: Optional[Dict[str, Any]] = None
     temporal_info: Optional[Dict[str, Any]] = None

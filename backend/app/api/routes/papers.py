@@ -716,6 +716,34 @@ def get_paper_bibtex(
     )
 
 
+@router.get("/{paper_id}/figures")
+def get_paper_figures(
+    paper_id: str,
+    q: Optional[str] = None,
+    limit: int = 8,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Extract and return real figures, graphs, and diagrams directly from a saved paper's PDF."""
+    paper = db.query(Paper).filter(Paper.id == paper_id).first()
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    verify_project_ownership(db, paper.project_id, current_user)
+
+    from app.services.figure_extractor import figure_extractor
+    figures = figure_extractor.extract_for_papers(
+        papers=[paper],
+        query=q,
+        max_total_figures=max(1, min(12, limit)),
+    )
+    return {
+        "paper_id": paper.id,
+        "paper_title": paper.title,
+        "count": len(figures),
+        "figures": figures,
+    }
+
+
 @router.delete("/{paper_id}")
 def delete_paper_permanently(
     paper_id: str,

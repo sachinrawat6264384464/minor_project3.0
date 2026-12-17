@@ -705,3 +705,163 @@ def test_compare_rank_top_n_and_report_included_papers(api_client, db_session):
     included_titles = [p["title"] for p in report.metadata_json["included_papers"]]
     assert strong_paper.title in included_titles
     assert weak_paper.title in included_titles
+
+
+def test_versionrag_methodology_section_and_real_pdf_figure_extraction(api_client, db_session):
+    """
+    Verify on real PDF (2510.08109v2.pdf - VersionRAG):
+    1. SectionDetector identifies 'Methodology' cleanly at Pages 4-5 (4 VersionRAG / 4.1 Indexing Pipeline).
+    2. Hinglish methodology query ('isme methodology kya he') resolves target_sections=['Methodology', ...]
+       and retrieves Pages 4-5 ahead of Appendix Experimental Setup pages (18, 23).
+    3. Named paper resolution + real graph/figure extraction returns genuine PNG crops
+       with paper title, page number, and caption via /papers/{id}/figures and /chat.
+    """
+    import asyncio
+    from pathlib import Path
+    from app.models.user import User
+    from app.models.project import Project
+    from app.models.paper import Paper
+    from app.models.chunk import DocumentChunk
+    from app.core.security import get_password_hash, create_access_token
+    from app.rag.section_detector import section_detector
+    from app.rag.query_intelligence import query_planner
+    from app.rag.orchestrator import rag_orchestrator
+    from app.api.routes.chat import _resolve_named_papers_from_query
+
+    pdf_path = Path(r"d:\minor3.0\docs\2510.08109v2.pdf")
+    assert pdf_path.exists(), f"Reference PDF missing at {pdf_path}"
+    pdf_bytes = pdf_path.read_bytes()
+
+    # 1. SectionDetector detects Methodology on Pages 4-5
+    parsed = section_detector.parse_pdf(pdf_bytes)
+    assert "Methodology" in parsed["sections_map"]
+    meth_bounds = parsed["section_bounds"]["Methodology"]
+    assert meth_bounds["start_page"] <= 4
+    assert meth_bounds["end_page"] >= 5
+
+    # 2. Setup owner, workspace, VersionRAG paper + distractor paper + Methodology vs Appendix chunks
+    user = User(
+        id="vrag-user-1",
+        email="vrag@example.com",
+        username="vraguser",
+        full_name="VersionRAG Tester",
+        hashed_password=get_password_hash("Pass123!@#"),
+        role="researcher",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.flush()
+
+    proj = Project(
+        id="vrag-proj-1",
+        user_id=user.id,
+        title="VersionRAG Verification",
+        research_topic="Version-Aware RAG",
+    )
+    db_session.add(proj)
+    db_session.flush()
+
+    vrag_paper = Paper(
+        id="vrag-paper-1",
+        project_id=proj.id,
+        title="VersionRAG: Version-Aware Retrieval-Augmented Generation for Evolving Documents",
+        local_file_path=str(pdf_path),
+        ingestion_status="INDEXED",
+        year=2025,
+    )
+    other_paper = Paper(
+        id="other-paper-2",
+        project_id=proj.id,
+        title="ClinicalBERT Healthcare Diagnostics",
+        ingestion_status="INDEXED",
+        year=2024,
+    )
+    db_session.add_all([vrag_paper, other_paper])
+    db_session.flush()
+
+    db_session.add_all([
+        DocumentChunk(
+            id="vrag-chunk-p4",
+            paper_id=vrag_paper.id,
+            project_id=proj.id,
+            chunk_index=0,
+            page_number=4,
+            section_name="Methodology",
+            content=(
+                "4 VersionRAG. VersionRAG models a corpus as a typed hierarchical graph G=(N,E) with "
+                "five node types (Category, Document, Version, Content, Change). 4.1 Indexing Pipeline "
+                "runs attribute extraction, clustering, graph construction, chunk embedding, and DeepDiff change extraction."
+            ),
+            chunk_metadata={"original_section": "4.1 Indexing Pipeline", "normalized_section": "Methodology"},
+        ),
+        DocumentChunk(
+            id="vrag-chunk-p18",
+            paper_id=vrag_paper.id,
+            project_id=proj.id,
+            chunk_index=1,
+            page_number=18,
+            section_name="Experimental Setup",
+            content="Table 10: Index-time LLM tokens. B.8 Prompts: VersionRAG issues five prompts with no fine-tuning.",
+            chunk_metadata={"original_section": "B.8 Prompts", "normalized_section": "Experimental Setup"},
+        ),
+        DocumentChunk(
+            id="vrag-chunk-p23",
+            paper_id=vrag_paper.id,
+            project_id=proj.id,
+            chunk_index=2,
+            page_number=23,
+            section_name="Experimental Setup",
+            content="Table 13 lists OpenAI and OpenRouter endpoints. Table 14 lists Neo4j and Qdrant.",
+            chunk_metadata={"original_section": "Table 13/14", "normalized_section": "Experimental Setup"},
+        ),
+    ])
+    db_session.commit()
+
+    # Hinglish methodology query resolves target_sections and ranks Page 4 Methodology chunk first
+    plan = asyncio.run(query_planner.plan("VersionRAG isme methodology kya he"))
+    assert "Methodology" in plan.target_sections
+
+    matched_papers, resolved_ids, auto_filtered = _resolve_named_papers_from_query(
+        db_session, proj.id, "2510.08109v2 VersionRAG me methodology aur graph dikhao"
+    )
+    assert auto_filtered is True
+    assert resolved_ids == [vrag_paper.id]
+
+    retrieved = rag_orchestrator.retrieve_context(
+        db=db_session,
+        project_id=proj.id,
+        query=plan.normalized_query,
+        paper_ids=resolved_ids,
+        strategy="hybrid",
+        top_k=3,
+        use_reranker=True,
+        target_sections=plan.target_sections,
+    )
+    assert retrieved[0]["page_number"] == 4
+    assert retrieved[0]["section_name"] == "Methodology"
+
+    # 3. Direct /papers/{id}/figures endpoint + Chat graph extraction
+    headers = {"Authorization": f"Bearer {create_access_token(user.id)}"}
+    fig_resp = api_client.get(f"/api/v1/papers/{vrag_paper.id}/figures?q=Figure%202", headers=headers)
+    assert fig_resp.status_code == 200
+    fig_data = fig_resp.json()
+    assert fig_data["count"] >= 1
+    assert fig_data["figures"][0]["figure_label"] == "Figure 2"
+    assert fig_data["figures"][0]["page_number"] == 4
+    assert fig_data["figures"][0]["image_data_url"].startswith("data:image/png;base64,")
+
+    chat_resp = api_client.post(
+        "/api/v1/chat",
+        json={
+            "project_id": proj.id,
+            "message": "2510.08109v2 paper me koi graph hai kya? dikhao",
+        },
+        headers=headers,
+    )
+    assert chat_resp.status_code == 200
+    chat_body = chat_resp.json()
+    assert len(chat_body.get("figures", [])) >= 1
+    first_fig = chat_body["figures"][0]
+    assert first_fig["paper_title"] == vrag_paper.title
+    assert first_fig["page_number"] >= 1
+    assert first_fig["image_data_url"].startswith("data:image/png;base64,")

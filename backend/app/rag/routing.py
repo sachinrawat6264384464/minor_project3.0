@@ -44,6 +44,7 @@ class RAGRouter:
         norm_q = getattr(plan, "normalized_query", "") or getattr(plan, "original_query", "")
         intent = getattr(plan, "intent", "factual")
         complexity = getattr(plan, "complexity", "simple")
+        target_sections = list(getattr(plan, "target_sections", None) or [])
         budget = getattr(plan, "retrieval_budget", None)
         final_k = getattr(budget, "top_k", 5) if budget else 5
 
@@ -77,12 +78,12 @@ class RAGRouter:
             max_hops = 3 if complexity == "complex" else 2
         elif chosen_strategy == "graph":
             queries = [norm_q]
-            use_parents = complexity != "simple"
+            use_parents = complexity != "simple" or bool(target_sections)
             use_graph = True
             max_hops = 2
         elif chosen_strategy == "multi_query":
             queries = sub_queries if len(sub_queries) >= 2 else (rewritten[:3] or [norm_q])
-            use_parents = intent in ("multi_paper_comparison", "methodology_comparison", "research_gap_identification")
+            use_parents = intent in ("multi_paper_comparison", "methodology_comparison", "research_gap_identification") or bool(target_sections)
             use_graph = False
             max_hops = 1
         elif chosen_strategy == "hierarchical":
@@ -92,7 +93,8 @@ class RAGRouter:
             max_hops = 1
         else:
             queries = [norm_q]
-            use_parents = complexity != "simple"
+            needs_full_section = bool(set(target_sections) & {"Methodology", "Abstract", "Conclusion", "Limitations", "Future Work"})
+            use_parents = complexity != "simple" or needs_full_section
             use_graph = False
             max_hops = 1
 
@@ -106,6 +108,7 @@ class RAGRouter:
             "rerank_top_n": rerank_top_n,
             "final_top_k": final_k,
             "use_hierarchical_parents": use_parents,
+            "target_sections": target_sections,
             "use_graph": use_graph,
             "max_hops": max_hops,
         }

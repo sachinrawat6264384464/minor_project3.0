@@ -143,12 +143,25 @@ export interface Citation {
   publication_status?: string | null;
 }
 
+export interface FigureItem {
+  paper_id: string;
+  paper_title: string;
+  page_number: number;
+  figure_number?: string | null;
+  figure_label: string;
+  caption: string;
+  image_data_url?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
 export interface Message {
   id: string;
   conversation_id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   citations: Citation[];
+  figures?: FigureItem[];
   temporal_info?: {
     intent?: string;
     version_ids?: string[];

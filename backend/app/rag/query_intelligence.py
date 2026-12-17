@@ -60,6 +60,7 @@ class QueryPlan(BaseModel):
     complexity: QueryComplexity
     confidence: float = Field(ge=0.0, le=1.0)
     entities: ExtractedEntities = Field(default_factory=ExtractedEntities)
+    target_sections: List[str] = Field(default_factory=list)
     rewritten_queries: List[str] = Field(default_factory=list)
     sub_queries: List[SubQuery] = Field(default_factory=list)
     recommended_strategy: RetrievalStrategyName = "hybrid"
@@ -424,11 +425,69 @@ class QueryPlanner:
     QueryRewriter, and QueryDecomposer into a structured QueryPlan.
     """
 
+    HINGLISH_TERM_MAP: List[tuple] = [
+        (r"(?i)\b(?:metholod\w*|methodlog\w*|methdolog\w*|methodology|method|tarika|tareeka)\b", "methodology architecture proposed approach pipeline framework"),
+        (r"(?i)\b(?:kaise\s+kaam|kaam\s+kaise|working|workflow|architecture|pipeline|framework)\b", "architecture framework pipeline system design indexing retrieval"),
+        (r"(?i)\b(?:limitation\w*|kami|kamiya|kamzor\w*|drawback\w*|shortcoming\w*|bottleneck\w*)\b", "limitations threats to validity weaknesses bottlenecks"),
+        (r"(?i)\b(?:result\w*|natija|performance|accuracy|evaluation|benchmark\w*)\b", "experimental results evaluation metrics accuracy benchmark"),
+        (r"(?i)\b(?:dataset\w*|data\s*set\w*|corpus|corpora)\b", "dataset construction corpus benchmarks"),
+        (r"(?i)\b(?:future\s*work|aage|future\s*scope)\b", "future work open challenges"),
+        (r"(?i)\b(?:graph\w*|garaph\w*|figure\w*|fig\.?\s*\d*|chart\w*|diagram\w*|plot\w*|tasveer|chitra)\b", "figure graph diagram architecture visual chart plot"),
+        (r"(?i)\b(?:conclusion|nishkarsh|summary|saaransh|overview)\b", "abstract introduction conclusion summary"),
+    ]
+
+    TARGET_SECTION_RULES: List[tuple] = [
+        (["Methodology", "Problem Statement"], (
+            r"\b(?:metholod\w*|methodlog\w*|methdolog\w*|methodology|methods?|proposed\s+(?:method|approach|framework|system|model)|"
+            r"architecture|pipeline|framework|indexing\s+pipeline|retrieval\s+strategy|how\s+does\s+.+\s+work|kaise\s+kaam|tarika|tareeka)\b"
+        )),
+        (["Limitations", "Future Work"], (
+            r"\b(?:limitations?|kami|kamiya|weakness(?:es)?|drawbacks?|shortcomings?|bottlenecks?|threats\s+to\s+validity|future\s+(?:work|scope|directions?)|open\s+challenges)\b"
+        )),
+        (["Results", "Experimental Setup"], (
+            r"\b(?:results?|evaluation|accuracy|f1|metrics?|ablation|experimental|benchmark\w*|performance|outperform\w*|table\s+\d+)\b"
+        )),
+        (["Dataset"], (
+            r"\b(?:datasets?|corpus|corpora|data\s+collection)\b"
+        )),
+        (["Abstract", "Introduction"], (
+            r"\b(?:abstract|overview|what\s+is\s+this\s+paper\s+about|introduction)\b"
+        )),
+        (["Conclusion"], (
+            r"\b(?:conclusion|concluding|nishkarsh)\b"
+        )),
+    ]
+
     def __init__(self):
         self.classifier = QueryClassifier()
         self.extractor = EntityExtractor()
         self.rewriter = QueryRewriter()
         self.decomposer = QueryDecomposer()
+
+    @classmethod
+    def _expand_colloquial_and_hinglish(cls, raw_query: str) -> str:
+        text = re.sub(r"\s+", " ", (raw_query or "").strip())
+        if not text:
+            return ""
+        extra_terms: List[str] = []
+        for pattern, expansion in cls.HINGLISH_TERM_MAP:
+            if re.search(pattern, text):
+                for tok in expansion.split():
+                    if tok not in text.lower() and tok not in extra_terms:
+                        extra_terms.append(tok)
+        if extra_terms:
+            return f"{text} {' '.join(extra_terms[:10])}".strip()
+        return text
+
+    @classmethod
+    def _detect_target_sections(cls, query_text: str) -> List[str]:
+        sections: List[str] = []
+        for sec_list, pattern in cls.TARGET_SECTION_RULES:
+            if re.search(pattern, query_text or "", re.IGNORECASE):
+                for sec in sec_list:
+                    if sec not in sections:
+                        sections.append(sec)
+        return sections[:4]
 
     @staticmethod
     def _select_strategy(
@@ -467,10 +526,12 @@ class QueryPlanner:
         user_strategy: Optional[str] = "hybrid",
         use_llm_decomposition: bool = False,
     ) -> QueryPlan:
-        normalized_query = await llm_service.prepare_retrieval_query(
+        llm_norm = await llm_service.prepare_retrieval_query(
             query, provider_override=provider_override
         )
+        normalized_query = self._expand_colloquial_and_hinglish(llm_norm)
         entities = self.extractor.extract(normalized_query)
+        target_sections = self._detect_target_sections(f"{query} {normalized_query}")
         intent, complexity, confidence = self.classifier.classify(
             normalized_query, entities=entities, paper_ids=paper_ids
         )
@@ -486,7 +547,8 @@ class QueryPlanner:
         strategy = self._select_strategy(intent, complexity, entities, user_strategy=user_strategy)
 
         max_sq = 1 if complexity == "simple" else min(len(sub_queries), 3 if complexity == "moderate" else 4)
-        top_k = max(3, min(15, base_top_k + (2 if complexity == "complex" else 0)))
+        section_boost_k = 2 if target_sections else 0
+        top_k = max(3, min(15, base_top_k + (2 if complexity == "complex" else 0) + section_boost_k))
         budget = RetrievalBudget(
             top_k=top_k,
             max_sub_queries=max(1, max_sq),
@@ -496,7 +558,7 @@ class QueryPlanner:
 
         notes = (
             f"intent={intent} ({complexity}, conf={confidence}); "
-            f"strategy={strategy}; sub_queries={len(sub_queries)}"
+            f"strategy={strategy}; sub_queries={len(sub_queries)}; sections={target_sections}"
         )
 
         return QueryPlan(
@@ -506,6 +568,7 @@ class QueryPlanner:
             complexity=complexity,
             confidence=confidence,
             entities=entities,
+            target_sections=target_sections,
             rewritten_queries=rewritten,
             sub_queries=sub_queries[:budget.max_sub_queries],
             recommended_strategy=strategy,

@@ -38,11 +38,20 @@ SECTION_ALIAS_PATTERNS: List[Tuple[str, List[str]]] = [
     ]),
     ("Methodology", [
         r"\bmaterials?\s*(?:&|and)\s*methods?\b",
-        r"\bproposed\s+(?:method(?:ology)?|approach|framework|model|architecture|system)\b",
+        r"\bproposed\s+(?:method(?:ology)?|approach|framework|model|architecture|system|pipeline)\b",
         r"\bresearch\s+(?:design|methodology|methods?)\b",
         r"\bmethodolog(?:y|ies)\b",
         r"\bmethods?\b",
         r"\bsystem\s+(?:architecture|overview|design)\b",
+        r"\b(?:indexing|retrieval|training|inference)\s+(?:pipeline|strategy|architecture|framework|module)\b",
+        r"\bhybrid\s+retrieval\b",
+        r"\bquery\s+(?:parsing|routing)\b",
+        r"\bgraph\s+(?:structure|construction|architecture)\b",
+        r"\bframework\b",
+        r"\barchitecture\b",
+        r"\bapproach\b",
+        r"\bpipeline\b",
+        r"\bmodel\s+(?:architecture|overview|design)\b",
     ]),
     ("Results", [
         r"\bexperimental\s+(?:results?|evaluation|findings)\b",
@@ -79,10 +88,15 @@ SECTION_ALIAS_PATTERNS: List[Tuple[str, List[str]]] = [
     ]),
 ]
 
+# Matches standalone split section numbers placed on their own line in ACL/NeurIPS/arXiv LaTeX PDFs
+STANDALONE_SECTION_NUM_RE = re.compile(
+    r"^\s*(?:(\d+(?:\.\d+)*)|([IVXLCDM]{1,6})|([A-Z](?:\.\d+)*))\.?\s*$"
+)
+
 # Matches numbered / Roman / lettered section prefixes:
-# e.g., "1. INTRODUCTION", "2.1 Proposed Method", "III. EXPERIMENTAL RESULTS", "A. Setup"
+# e.g., "1. INTRODUCTION", "2.1 Proposed Method", "III. EXPERIMENTAL RESULTS", "A. Setup", "B.8 Prompts"
 NUMBERED_HEADING_RE = re.compile(
-    r"^\s*(?:section\s+)?(?:(\d+(?:\.\d+)*)|([IVXLCDM]{1,6})|([A-Z]))(?:\.|\)|:|\s-\s|\s+)\s*([A-Za-z].+)$"
+    r"^\s*(?:section\s+)?(?:(\d+(?:\.\d+)*)|([IVXLCDM]{1,6})|([A-Z](?:\.\d+)*))(?:\.|\)|:|\s-\s|\s+)\s*([A-Za-z].+)$"
 )
 
 
@@ -133,8 +147,10 @@ class SectionDetector:
         return float(size_weights.most_common(1)[0][0])
 
     def _is_bibliography_entry(self, text: str) -> bool:
-        """Detect formatted bibliography lines (e.g. '48. Author, J., Title..., 2014.')."""
+        """Detect formatted bibliography lines (e.g. '48. Author, J., Title..., 2014.' or '2024) provides...')."""
         lower = text.lower()
+        if re.match(r"^(?:19|20)\d{2}(?:\)\s+|\)?\s*[.,])", text):
+            return True
         if "et al." in lower or "arxiv:" in lower or "preprint" in lower:
             return True
         if text.count(",") >= 2 and re.search(r"\b[A-Z]\.\s*", text):
@@ -195,8 +211,15 @@ class SectionDetector:
         if in_references and not is_larger_font and not is_bold:
             return False, "Unknown"
 
-        # Sentences ending with period are usually prose unless numbered heading prefix
+        # Ignore wrap-broken sentence fragments (ending with hyphen or comma, or containing unmatched ')')
+        if text.endswith("-") or text.endswith(","):
+            return False, "Unknown"
+        if ")" in text and "(" not in text:
+            return False, "Unknown"
         if text.endswith(".") and not has_numbering and len(words) > 4:
+            return False, "Unknown"
+        # Bold inline paragraph run-in titles like "Retrieval-Augmented Generation. RAG grounds..." contain a period mid-line
+        if "." in text and not has_numbering and not re.match(r"^[A-Z]\.\d+", text):
             return False, "Unknown"
 
         normalized = self.normalize_heading(text)
@@ -219,14 +242,82 @@ class SectionDetector:
             if has_typography_signal or numbered_heading_ok or exact_standalone:
                 return True, normalized
 
+        # Exact standalone "4.3 Generation" heading (short, numbered/bold)
+        num_m = NUMBERED_HEADING_RE.match(text)
+        heading_core = (num_m.group(4).strip() if num_m else text).lower()
+        if normalized == "Unknown" and has_numbering and re.search(r"^(?:generation|answer\s+generation)$", heading_core):
+            normalized = "Methodology"
+
         # Strong numbered/prominent heading that doesn't match taxonomy -> keep as "Unknown" heading
         if (has_numbering and (is_larger_font or is_bold or is_all_caps)) or (
             line_info["font_size"] >= body_font_size + 1.5 and len(words) <= 7
         ):
+            # If this is a numbered main-body framework/system chapter (e.g. "4 VersionRAG") sitting
+            # directly after Problem Statement/Related Work/Introduction and before Results/References,
+            # classify it as Methodology so system-named papers don't hide their core method under "Unknown".
+            num_prefix = (match.group(1) if (match := NUMBERED_HEADING_RE.match(text)) else None) or ""
+            if (
+                not in_references
+                and num_prefix
+                and num_prefix.split(".")[0].isdigit()
+                and 2 <= int(num_prefix.split(".")[0]) <= 5
+                and len(words) <= 6
+                and re.match(r"^\d+(?:\.\d+)*\s+[A-Z]", text)
+                and "problem" not in text.lower()
+                and "data structure" not in text.lower()
+            ):
+                return True, "Methodology"
             # Preserve the heading event as "Unknown" rather than forcing a weak guess
             return True, "Unknown"
 
         return False, "Unknown"
+
+    def _merge_split_heading_lines(self, page_lines: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Merge LaTeX/arXiv two-span headings where PyMuPDF splits the section number
+        ('4', '4.1', '3.2', 'A', 'B.8') onto its own line right before the heading title.
+        """
+        merged: List[Dict[str, Any]] = []
+        i = 0
+        n = len(page_lines)
+        while i < n:
+            cur = page_lines[i]
+            cur_txt = cur["text"].strip()
+            if (
+                i + 1 < n
+                and cur.get("is_horizontal", True)
+                and STANDALONE_SECTION_NUM_RE.match(cur_txt)
+            ):
+                nxt = page_lines[i + 1]
+                nxt_txt = nxt["text"].strip()
+                same_font_band = abs(float(cur["font_size"]) - float(nxt["font_size"])) <= 1.2
+                nxt_looks_like_title = (
+                    nxt.get("is_horizontal", True)
+                    and (nxt.get("is_bold") or cur.get("is_bold"))
+                    and 1 <= len(nxt_txt.split()) <= 10
+                    and bool(re.match(r"^[A-Za-z]", nxt_txt))
+                    and not nxt_txt.endswith(".")
+                )
+                if same_font_band and nxt_looks_like_title:
+                    cb = cur.get("bbox") or (0.0, 0.0, 0.0, 0.0)
+                    nb = nxt.get("bbox") or (0.0, 0.0, 0.0, 0.0)
+                    merged.append({
+                        "text": f"{cur_txt} {nxt_txt}",
+                        "font_size": max(float(cur["font_size"]), float(nxt["font_size"])),
+                        "is_bold": bool(cur.get("is_bold") or nxt.get("is_bold")),
+                        "bbox": (
+                            min(float(cb[0]), float(nb[0])),
+                            min(float(cb[1]), float(nb[1])),
+                            max(float(cb[2]), float(nb[2])),
+                            max(float(cb[3]), float(nb[3])),
+                        ),
+                        "is_horizontal": True,
+                    })
+                    i += 2
+                    continue
+            merged.append(cur)
+            i += 1
+        return merged
 
     def parse_pdf(self, pdf_bytes: bytes) -> Dict[str, Any]:
         """
@@ -301,7 +392,7 @@ class SectionDetector:
                         if is_horizontal:
                             all_lines_for_stats.append(line_record)
 
-                raw_pages_lines.append((page_idx + 1, page_height, page_lines))
+                raw_pages_lines.append((page_idx + 1, page_height, self._merge_split_heading_lines(page_lines)))
 
             body_font_size = self._estimate_body_font_size(all_lines_for_stats)
 

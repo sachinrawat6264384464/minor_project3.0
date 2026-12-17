@@ -37,8 +37,13 @@ class CrossEncoderReranker:
         return self._model
 
     @staticmethod
-    def _pairwise_heuristic_score(query: str, chunk: Dict[str, Any]) -> float:
-        q_tokens = set(re.findall(r"[a-z0-9]{2,}", (query or "").lower()))
+    def _pairwise_heuristic_score(
+        query: str,
+        chunk: Dict[str, Any],
+        target_sections: Optional[List[str]] = None,
+    ) -> float:
+        q_lower = (query or "").lower()
+        q_tokens = set(re.findall(r"[a-z0-9]{2,}", q_lower))
         content_lower = (chunk.get("content") or "").lower()
         c_tokens = set(re.findall(r"[a-z0-9]{2,}", content_lower))
 
@@ -48,7 +53,24 @@ class CrossEncoderReranker:
         sparse = min(1.0, float(chunk.get("sparse_score") or 0.0))
         rrf = float(chunk.get("rrf_score") or 0.0) * 10.0
 
-        return round(0.45 * overlap + phrase_bonus + 0.30 * max(0.0, dense) + 0.15 * sparse + 0.10 * rrf, 6)
+        section_bonus = 0.0
+        sec_name = (chunk.get("section_name") or "").strip().lower()
+        orig_sec = ((chunk.get("chunk_metadata") or {}).get("original_section") or chunk.get("original_section") or "").lower()
+        page_num = int(chunk.get("page_number") or 1)
+        if target_sections:
+            norm_targets = {s.strip().lower() for s in target_sections if s}
+            if sec_name in norm_targets:
+                section_bonus += 0.22
+            if "methodology" in norm_targets:
+                if any(k in orig_sec for k in ("pipeline", "retrieval", "graph structure", "architecture", "framework", "approach", "method")):
+                    section_bonus += 0.16
+                elif any(k in content_lower[:260] for k in ("pipeline", "architecture", "framework", "we propose", "indexing", "hierarchical graph")):
+                    section_bonus += 0.10
+                wants_appendix = bool(re.search(r"\b(?:appendix|token|tokens|prompt|prompts|endpoint|endpoints|hyperparameter|table\s+1\d)\b", q_lower))
+                if not wants_appendix and page_num > 12 and sec_name in ("experimental setup", "unknown", "dataset", "references"):
+                    section_bonus -= 0.14
+
+        return round(0.45 * overlap + phrase_bonus + section_bonus + 0.30 * max(0.0, dense) + 0.15 * sparse + 0.10 * rrf, 6)
 
     def rerank(
         self,
@@ -57,11 +79,14 @@ class CrossEncoderReranker:
         top_k: int = 5,
         rerank_top_n: Optional[int] = None,
         min_score: Optional[float] = None,
+        target_sections: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         if not chunks:
             return []
 
         candidates = chunks[:rerank_top_n] if (rerank_top_n and rerank_top_n > 0) else chunks
+        norm_targets = {s.strip().lower() for s in (target_sections or []) if s}
+        wants_appendix = bool(re.search(r"\b(?:appendix|token|tokens|prompt|prompts|endpoint|endpoints|hyperparameter|table\s+1\d)\b", (query or "").lower()))
 
         model = self._get_model()
         if model:
@@ -72,7 +97,15 @@ class CrossEncoderReranker:
                 reranked = []
                 for idx, score in enumerate(scores):
                     c = candidates[idx].copy()
-                    c["rerank_score"] = float(score)
+                    adj = float(score)
+                    if norm_targets:
+                        sec = (c.get("section_name") or "").strip().lower()
+                        pg = int(c.get("page_number") or 1)
+                        if sec in norm_targets:
+                            adj += 0.35
+                        if "methodology" in norm_targets and not wants_appendix and pg > 12 and sec in ("experimental setup", "unknown", "dataset"):
+                            adj -= 0.25
+                    c["rerank_score"] = adj
                     c["reranker_mode"] = "cross_encoder"
                     reranked.append(c)
 
@@ -88,7 +121,7 @@ class CrossEncoderReranker:
         reranked = []
         for chunk in candidates:
             c = chunk.copy()
-            c["rerank_score"] = self._pairwise_heuristic_score(query, chunk)
+            c["rerank_score"] = self._pairwise_heuristic_score(query, chunk, target_sections=target_sections)
             c["reranker_mode"] = "lexical_hybrid_fallback"
             reranked.append(c)
 

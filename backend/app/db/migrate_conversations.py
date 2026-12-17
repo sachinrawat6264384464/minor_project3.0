@@ -23,3 +23,8 @@ def run_conversations_migration() -> None:
         if "updated_at" not in cols:
             conn.execute(text("ALTER TABLE conversations ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_conversations_proj_pin_upd ON conversations (project_id, is_archived, is_pinned, updated_at)"))
+
+        if _table_exists(conn, "messages", is_sqlite):
+            msg_cols = _get_columns(conn, "messages", is_sqlite)
+            if "figures" not in msg_cols:
+                conn.execute(text("ALTER TABLE messages ADD COLUMN figures JSON"))

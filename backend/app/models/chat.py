@@ -28,6 +28,7 @@ class Message(Base):
     role = Column(String, nullable=False)  # user, assistant, system
     content = Column(Text, nullable=False)
     citations = Column(JSON, default=list)  # List of citation dicts {paper_id, title, page, quote}
+    figures = Column(JSON, default=list)  # Extracted real PDF figures/graphs [{paper_id, paper_title, page_number, figure_label, caption, image_data_url}]
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     conversation = relationship("Conversation", back_populates="messages")

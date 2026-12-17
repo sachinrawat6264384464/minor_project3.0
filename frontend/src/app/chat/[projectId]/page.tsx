@@ -35,7 +35,7 @@ import { apiRequest, ApiError } from "@/lib/api";
 import { setActiveWorkspaceId } from "@/lib/workspaceSession";
 import { useChatQueueStore, WELCOME_MESSAGE } from "@/lib/chatQueueStore";
 import { useWorkspaceStore } from "@/lib/workspaceStore";
-import { Citation, ConversationSummary, Project } from "@/types";
+import { Citation, ConversationSummary, FigureItem, Project } from "@/types";
 
 export default function ResearchChatPage() {
   const params = useParams();
@@ -49,6 +49,7 @@ export default function ResearchChatPage() {
   const [inputMsg, setInputMsg] = useState("");
   const [strategy, setStrategy] = useState<"hybrid" | "dense" | "bm25">("hybrid");
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  const [selectedFigure, setSelectedFigure] = useState<FigureItem | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
@@ -897,6 +898,56 @@ export default function ResearchChatPage() {
                       <div className="whitespace-pre-line text-[13px] leading-relaxed">{msg.content}</div>
                     )}
 
+                    {msg.figures && msg.figures.length > 0 && (
+                      <div className="mt-4 pt-3.5 border-t border-slate-100 space-y-2.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                          <span className="text-royal-700 uppercase tracking-wider">
+                            Extracted Paper Figures &amp; Graphs ({msg.figures.length})
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-normal">
+                            Click any figure to enlarge
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {msg.figures.map((fig, fIdx) => (
+                            <button
+                              key={`${fig.paper_id}-${fig.figure_label}-${fIdx}`}
+                              type="button"
+                              onClick={() => setSelectedFigure(fig)}
+                              className="group rounded-xl border border-slate-200 bg-slate-50/70 hover:border-royal-400 hover:bg-white p-2.5 text-left transition flex flex-col gap-2"
+                            >
+                              {fig.image_data_url && (
+                                <div className="w-full rounded-lg bg-white border border-slate-200 overflow-hidden flex items-center justify-center p-1.5">
+                                  <img
+                                    src={fig.image_data_url}
+                                    alt={`${fig.figure_label} — ${fig.paper_title}`}
+                                    className="max-h-56 w-auto object-contain group-hover:scale-[1.01] transition-transform"
+                                  />
+                                </div>
+                              )}
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                  <span className="px-2 py-0.5 rounded bg-royal-600 text-white font-bold">
+                                    {fig.figure_label}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-royal-100 text-royal-800 font-bold">
+                                    Page {fig.page_number}
+                                  </span>
+                                </div>
+                                <p className="text-xs font-bold text-slate-900 truncate">
+                                  {fig.paper_title}
+                                </p>
+                                <p className="text-[11px] text-slate-600 line-clamp-2 leading-snug">
+                                  {fig.caption}
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {msg.citations && msg.citations.length > 0 && (
                       <div className="mt-4 pt-3.5 border-t border-slate-100 space-y-2">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
@@ -1193,6 +1244,57 @@ export default function ResearchChatPage() {
           )}
         </div>
       </div>
+
+      {/* Extracted Figure Lightbox Modal */}
+      {selectedFigure && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setSelectedFigure(null)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="px-2 py-0.5 rounded bg-royal-600 text-white font-bold">
+                    {selectedFigure.figure_label}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-royal-100 text-royal-800 font-bold">
+                    Page {selectedFigure.page_number}
+                  </span>
+                </div>
+                <h3 className="text-sm font-bold text-slate-900 truncate mt-1">
+                  {selectedFigure.paper_title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFigure(null)}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"
+              >
+                Close
+              </button>
+            </div>
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 bg-slate-50">
+              {selectedFigure.image_data_url && (
+                <div className="bg-white rounded-xl border border-slate-200 p-3 flex items-center justify-center">
+                  <img
+                    src={selectedFigure.image_data_url}
+                    alt={selectedFigure.figure_label}
+                    className="max-h-[62vh] w-auto object-contain"
+                  />
+                </div>
+              )}
+              <div className="bg-white rounded-xl border border-slate-200 p-3.5 text-xs text-slate-700 leading-relaxed">
+                <span className="font-bold text-slate-900 block mb-1">Original Paper Caption:</span>
+                {selectedFigure.caption}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Rename Conversation In-Page Modal */}
       {renamingConv && (

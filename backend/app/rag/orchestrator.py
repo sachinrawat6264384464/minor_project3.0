@@ -32,6 +32,7 @@ class RAGOrchestrator:
         use_graph: bool = False,
         max_hops: int = 2,
         version_ids: Optional[List[str]] = None,
+        target_sections: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Orchestrates retrieval across Dense, Sparse, Hybrid, Multi-Query, Hierarchical,
@@ -111,12 +112,32 @@ class RAGOrchestrator:
                 version_ids=version_ids,
             )
 
+        # Section-targeted recall boost: ensure main-body target sections (e.g. Methodology Pages 4-5)
+        # are included in the candidate pool even when Appendix tables dominate keyword frequency.
+        if target_sections:
+            sec_candidates = self._fetch_section_chunks(
+                db=db,
+                project_id=project_id,
+                target_sections=target_sections,
+                paper_ids=paper_ids,
+                version_ids=version_ids,
+                limit=max(4, top_k),
+            )
+            if sec_candidates:
+                seen_cids = {str(c.get("id")) for c in candidates if c.get("id")}
+                for sc in sec_candidates:
+                    scid = str(sc.get("id"))
+                    if scid not in seen_cids:
+                        candidates.append(sc)
+                        seen_cids.add(scid)
+
         if use_reranker and candidates:
             final_chunks = reranker.rerank(
                 query=query,
                 chunks=candidates,
                 top_k=top_k,
-                rerank_top_n=rerank_top_n,
+                rerank_top_n=max(rerank_top_n or 0, len(candidates)) if target_sections else rerank_top_n,
+                target_sections=target_sections,
             )
         else:
             final_chunks = candidates[:top_k]
@@ -129,6 +150,94 @@ class RAGOrchestrator:
             )
 
         return final_chunks
+
+    def _fetch_section_chunks(
+        self,
+        db: Session,
+        project_id: str,
+        target_sections: List[str],
+        paper_ids: Optional[List[str]] = None,
+        version_ids: Optional[List[str]] = None,
+        limit: int = 6,
+    ) -> List[Dict[str, Any]]:
+        """
+        Pull ordered main-body chunks whose normalized section matches target_sections
+        (or early-body architecture chunks for legacy indexed PDFs lacking Methodology tags).
+        """
+        q = db.query(DocumentChunk).filter(DocumentChunk.project_id == project_id)
+        if paper_ids:
+            q = q.filter(DocumentChunk.paper_id.in_(paper_ids))
+        if version_ids:
+            q = q.filter(DocumentChunk.version_id.in_(version_ids))
+
+        matched = (
+            q.filter(DocumentChunk.section_name.in_(target_sections))
+            .order_by(DocumentChunk.page_number.asc(), DocumentChunk.chunk_index.asc())
+            .limit(limit * 2)
+            .all()
+        )
+
+        # Legacy fallback: if PDF was ingested before SectionDetector upgrade and "Methodology"
+        # is absent, scan early main-body pages (2..9) for pipeline/architecture/proposed cues.
+        if not matched and "Methodology" in target_sections:
+            early_rows = (
+                q.filter(DocumentChunk.page_number >= 2, DocumentChunk.page_number <= 10)
+                .order_by(DocumentChunk.page_number.asc(), DocumentChunk.chunk_index.asc())
+                .limit(40)
+                .all()
+            )
+            scored_early = []
+            for c in early_rows:
+                txt = (c.content or "").lower()
+                hits = sum(
+                    1
+                    for kw in (
+                        "pipeline", "architecture", "framework", "indexing",
+                        "retrieval", "proposed", "approach", "graph structure", "method",
+                    )
+                    if kw in txt
+                )
+                if hits >= 2:
+                    scored_early.append((hits, c))
+            scored_early.sort(key=lambda item: (-item[0], item[1].page_number or 1, item[1].chunk_index or 0))
+            matched = [item[1] for item in scored_early[:limit]]
+
+        if not matched:
+            return []
+
+        paper_map: Dict[str, Paper] = {
+            p.id: p
+            for p in db.query(Paper).filter(Paper.project_id == project_id).all()
+        }
+        results: List[Dict[str, Any]] = []
+        for c in matched[:limit]:
+            paper = paper_map.get(c.paper_id)
+            c_meta = c.chunk_metadata or {}
+            c_idx = c.chunk_index if c.chunk_index is not None else 0
+            results.append({
+                "id": str(c.id),
+                "paper_id": str(c.paper_id),
+                "parent_id": str(c.parent_id) if c.parent_id else None,
+                "version_id": str(c.version_id) if c.version_id else c_meta.get("version_id"),
+                "version_number": c_meta.get("version_number"),
+                "version_label": c_meta.get("version_label"),
+                "publication_status": c_meta.get("publication_status"),
+                "chunk_metadata": c_meta,
+                "content": c.content,
+                "section_name": c.section_name or "General",
+                "page_number": c.page_number or 1,
+                "chunk_index": c_idx,
+                "paragraph_number": c_idx + 1,
+                "dense_score": 0.62,
+                "rrf_score": 0.02,
+                "paper": {
+                    "id": paper.id if paper else c.paper_id,
+                    "title": paper.title if paper else "Indexed Paper",
+                    "doi": paper.doi if paper else None,
+                    "year": paper.year if paper else None,
+                },
+            })
+        return results
 
     def _retrieve_single_query(
         self,

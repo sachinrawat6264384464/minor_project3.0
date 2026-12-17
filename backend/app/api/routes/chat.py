@@ -1,4 +1,5 @@
 import asyncio
+import os
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
@@ -31,6 +32,7 @@ from app.rag.context_compressor import context_compressor
 from app.rag.answer_verifier import answer_verifier
 from app.rag.pipeline_tracer import RAGPipelineTrace, pipeline_tracer
 from app.rag.temporal_rag import temporal_rag_resolver
+from app.services.figure_extractor import figure_extractor
 from app.services.llm_service import llm_service, VALID_PROVIDERS
 from app.api.routes.auth import get_current_user, verify_project_ownership
 
@@ -63,6 +65,103 @@ LANGUAGE_SWITCH_PATTERNS = re.compile(
     r"(?:talk|speak|reply|answer|chat)\s+(?:to\s+me\s+)?in\s+(?:hindi|hinglish))",
     re.IGNORECASE,
 )
+
+GRAPH_FIGURE_QUERY_RE = re.compile(
+    r"\b(?:graph\w*|garaph\w*|figure\w*|fig\.?\s*\d*|chart\w*|diagram\w*|plot\w*|visual\w*|tasveer|chitra)\b",
+    re.IGNORECASE,
+)
+
+_PAPER_STOP_TOKENS = {
+    "the", "and", "for", "with", "from", "using", "based", "into", "over", "under",
+    "paper", "papers", "study", "research", "approach", "method", "methodology",
+    "system", "model", "models", "framework", "analysis", "evaluation", "retrieval",
+    "generation", "augmented", "documents", "evolving", "version", "aware",
+    "show", "give", "what", "which", "graph", "graphs", "figure", "figures",
+}
+
+
+def _resolve_named_papers_from_query(
+    db: Session,
+    project_id: str,
+    query: str,
+    explicit_paper_ids: Optional[List[str]] = None,
+) -> tuple[List[Paper], Optional[List[str]], bool]:
+    """
+    Resolve explicit paper_ids OR detect if the user named a specific paper by title,
+    arXiv ID, or filename (e.g. 'VersionRAG' or '2510.08109v2') in the prompt.
+    Returns (all_or_matched_papers, paper_ids_filter_or_None, was_auto_filtered).
+    """
+    all_papers = (
+        db.query(Paper)
+        .filter(Paper.project_id == project_id)
+        .order_by(Paper.created_at.desc())
+        .all()
+    )
+    if not all_papers:
+        return [], explicit_paper_ids, False
+
+    if explicit_paper_ids:
+        explicit_set = set(explicit_paper_ids)
+        matched = [p for p in all_papers if p.id in explicit_set]
+        return matched or all_papers, explicit_paper_ids, False
+
+    q_lower = (query or "").lower()
+    arxiv_mentions = re.findall(r"\b\d{4}\.\d{4,5}(?:v\d+)?\b", q_lower)
+    q_tokens = set(re.findall(r"[a-z0-9]{4,}", q_lower)) - _PAPER_STOP_TOKENS
+
+    scored: List[tuple[float, Paper]] = []
+    for p in all_papers:
+        score = 0.0
+        title_lower = (p.title or "").lower()
+        file_lower = os.path.basename(p.local_file_path or "").lower()
+        url_lower = (p.pdf_url or p.source_url or "").lower()
+        doi_lower = (p.doi or "").lower()
+
+        if doi_lower and doi_lower in q_lower:
+            score += 10.0
+
+        for ax in arxiv_mentions:
+            base_ax = re.sub(r"v\d+$", "", ax)
+            if ax in title_lower or ax in file_lower or ax in url_lower or base_ax in title_lower or base_ax in file_lower or base_ax in url_lower:
+                score += 8.0
+
+        # Distinctive title lead word / camelCase identifier (e.g. "VersionRAG", "ClinicalBERT")
+        lead_word = (p.title or "").split(":")[0].strip().lower()
+        if len(lead_word) >= 5 and lead_word not in _PAPER_STOP_TOKENS and lead_word in q_lower:
+            score += 6.0
+
+        title_tokens = set(re.findall(r"[a-z0-9]{4,}", title_lower)) - _PAPER_STOP_TOKENS
+        file_tokens = set(re.findall(r"[a-z0-9]{4,}", file_lower)) - _PAPER_STOP_TOKENS
+        token_hits = len(q_tokens & (title_tokens | file_tokens))
+        if token_hits >= 2:
+            score += float(token_hits) * 1.8
+        elif token_hits == 1:
+            hit = next(iter(q_tokens & (title_tokens | file_tokens)))
+            if len(hit) >= 7:
+                score += 2.5
+
+        if score >= 2.5:
+            scored.append((score, p))
+
+    if scored:
+        scored.sort(key=lambda item: item[0], reverse=True)
+        top_score = scored[0][0]
+        matched = [p for sc, p in scored if sc >= max(2.5, top_score * 0.65)]
+        return matched, [p.id for p in matched], True
+
+    return all_papers, None, False
+
+
+def _format_figures_context_block(figures: List[dict]) -> str:
+    if not figures:
+        return ""
+    lines = ["### Extracted Paper Figures & Graphs"]
+    for idx, fig in enumerate(figures, 1):
+        lines.append(
+            f"- Figure #{idx}: {fig['figure_label']} | Paper: {fig['paper_title']} | "
+            f"Page {fig['page_number']} | Caption: {fig['caption']}"
+        )
+    return "\n".join(lines)
 
 
 def _quick_workspace_reply(db: Session, project: Project, message: str) -> Optional[str]:
@@ -186,6 +285,7 @@ async def _retrieve_with_query_plan(
         use_graph=route_cfg.get("use_graph", False),
         max_hops=route_cfg.get("max_hops", 2),
         version_ids=version_ids,
+        target_sections=route_cfg.get("target_sections") or plan.target_sections,
     )
     if trace:
         trace.end_stage("retrieval")
@@ -441,10 +541,32 @@ async def chat_with_collection(
 
     scoped_version_ids: Optional[List[str]] = temporal_res["version_ids"] or None
 
+    # 2.8 Resolve named paper(s) from query + extract real PDF graphs/figures if asked
+    target_papers, effective_paper_ids, auto_paper_filtered = _resolve_named_papers_from_query(
+        db=db,
+        project_id=project.id,
+        query=chat_in.message,
+        explicit_paper_ids=chat_in.paper_ids,
+    )
+    wants_graphs = bool(GRAPH_FIGURE_QUERY_RE.search(chat_in.message or ""))
+    extracted_figures: List[dict] = []
+    if wants_graphs and target_papers:
+        extracted_figures = await run_in_threadpool(
+            figure_extractor.extract_for_papers,
+            papers=target_papers,
+            query=chat_in.message,
+            max_total_figures=6,
+        )
+    figures_context_block = _format_figures_context_block(extracted_figures)
+
     # 3. Phase 1-3 Query Intelligence + Adaptive RAG Retrieval (with timeout & trace isolation)
     trace = RAGPipelineTrace(project_id=project.id, query=chat_in.message)
     trace.metadata["temporal_intent"] = temporal_res["intent"]
     trace.metadata["version_ids"] = temporal_res["version_ids"]
+    if auto_paper_filtered:
+        trace.metadata["resolved_paper_ids"] = effective_paper_ids
+    if extracted_figures:
+        trace.metadata["extracted_figures_count"] = len(extracted_figures)
     user_prefs = current_user.preferences if isinstance(current_user.preferences, dict) else {}
     pref_top_k = int(user_prefs.get("top_k", 5) or 5)
     top_k_val = min(pref_top_k, 3) if effective_provider == "ollama" else max(3, min(15, pref_top_k))
@@ -455,7 +577,7 @@ async def chat_with_collection(
                 project_id=project.id,
                 query=chat_in.message,
                 effective_provider=effective_provider,
-                paper_ids=chat_in.paper_ids,
+                paper_ids=effective_paper_ids,
                 user_strategy=chat_in.strategy or "hybrid",
                 base_top_k=top_k_val,
                 trace=trace,
@@ -463,6 +585,22 @@ async def chat_with_collection(
             ),
             timeout=75.0,
         )
+        # If auto paper resolution was too strict and returned zero chunks, fall back to whole workspace
+        if not chunks and auto_paper_filtered and effective_paper_ids:
+            plan, chunks = await asyncio.wait_for(
+                _retrieve_with_query_plan(
+                    db=db,
+                    project_id=project.id,
+                    query=chat_in.message,
+                    effective_provider=effective_provider,
+                    paper_ids=None,
+                    user_strategy=chat_in.strategy or "hybrid",
+                    base_top_k=top_k_val,
+                    trace=trace,
+                    version_ids=scoped_version_ids,
+                ),
+                timeout=45.0,
+            )
     except asyncio.TimeoutError:
         try:
             db.rollback()
@@ -486,6 +624,31 @@ async def chat_with_collection(
     ]
 
     if not chunks:
+        if wants_graphs and extracted_figures:
+            lang_key = llm_service._detect_language_profile(chat_in.message).get("lang_key", "english")
+            if lang_key in ("hindi", "hinglish"):
+                fig_lines = [f"Aapke paper(s) se **{len(extracted_figures)} real graph/figure(s)** fetch kiye gaye hain:\n"]
+            else:
+                fig_lines = [f"Found **{len(extracted_figures)} figure(s) / graph(s)** directly from your saved PDF paper(s):\n"]
+            for idx, fg in enumerate(extracted_figures, 1):
+                fig_lines.append(
+                    f"{idx}. **{fg['figure_label']}** — *{fg['paper_title']}* (Page {fg['page_number']})\n"
+                    f"   {fg['caption']}"
+                )
+            trace_payload = pipeline_tracer.record(trace.finalize())
+            assistant_msg = Message(
+                conversation_id=conversation.id,
+                role="assistant",
+                content="\n".join(fig_lines),
+                citations=[],
+                figures=extracted_figures,
+            )
+            db.add(assistant_msg)
+            db.commit()
+            db.refresh(assistant_msg)
+            setattr(assistant_msg, "rag_trace", trace_payload)
+            return assistant_msg
+
         no_match_res = await llm_service.generate_grounded_answer(
             query=chat_in.message,
             retrieved_passages=[],
@@ -498,7 +661,8 @@ async def chat_with_collection(
             conversation_id=conversation.id,
             role="assistant",
             content=no_match_res["answer"],
-            citations=[]
+            citations=[],
+            figures=[],
         )
         db.add(assistant_msg)
         db.commit()
@@ -509,8 +673,14 @@ async def chat_with_collection(
     workspace_catalog_block = _build_workspace_catalog_block(
         db=db,
         project_id=project.id,
-        paper_ids=chat_in.paper_ids,
+        paper_ids=effective_paper_ids,
     )
+    if figures_context_block:
+        workspace_catalog_block = (
+            f"{workspace_catalog_block}\n\n{figures_context_block}"
+            if workspace_catalog_block
+            else figures_context_block
+        )
 
     # 4. Layer 4 Evidence Analysis & Layer 5 Compression
     trace.start_stage("evidence_analysis")
@@ -522,7 +692,7 @@ async def chat_with_collection(
         chunks=chunks,
         intent=plan.intent,
         needs_counter_evidence=plan.retrieval_budget.needs_counter_evidence,
-        paper_ids=chat_in.paper_ids,
+        paper_ids=effective_paper_ids,
         retrieve_fn=rag_orchestrator.retrieve_context,
     )
     trace.end_stage("evidence_analysis")
@@ -663,7 +833,8 @@ async def chat_with_collection(
         conversation_id=conversation.id,
         role="assistant",
         content=final_answer,
-        citations=[] if llm_res.get("insufficient_evidence") else citations
+        citations=[] if llm_res.get("insufficient_evidence") else citations,
+        figures=[] if (llm_res.get("insufficient_evidence") and not extracted_figures) else extracted_figures,
     )
     db.add(assistant_msg)
     db.commit()

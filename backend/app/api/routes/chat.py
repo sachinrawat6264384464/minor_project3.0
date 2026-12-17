@@ -12,9 +12,10 @@ from pydantic import BaseModel
 from app.db.session import get_db
 from app.models.user import User
 from app.models.project import Project
-from app.models.paper import Paper, PaperSection
+from app.models.paper import Paper, PaperSection, PaperFigure
 from app.models.chunk import DocumentChunk
 from app.models.chat import Conversation, Message
+from app.services.figure_extractor import figure_extractor, bbox_to_location_label
 from app.schemas.chat import (
     ChatRequest,
     ConversationCreateRequest,
@@ -157,11 +158,226 @@ def _format_figures_context_block(figures: List[dict]) -> str:
         return ""
     lines = ["### Extracted Paper Figures & Graphs"]
     for idx, fig in enumerate(figures, 1):
+        sec_part = f" | Section: {fig['section_name']}" if fig.get("section_name") else ""
+        loc_part = f" | Location: {fig['location_label']}" if fig.get("location_label") else ""
         lines.append(
             f"- Figure #{idx}: {fig['figure_label']} | Paper: {fig['paper_title']} | "
-            f"Page {fig['page_number']} | Caption: {fig['caption']}"
+            f"Page {fig['page_number']}{sec_part}{loc_part} | Caption: {fig['caption']}"
         )
     return "\n".join(lines)
+
+
+def _prioritize_figure_page_chunks(
+    db: Session,
+    chunks: List[dict],
+    extracted_figures: List[dict],
+    papers: List[Paper],
+) -> List[dict]:
+    """
+    When the user asks about figures/graphs, anchor retrieval chunks on the ACTUAL PDF pages
+    where each extracted figure resides (rather than passing mentions pages away).
+    """
+    if not extracted_figures:
+        return chunks
+
+    paper_map = {p.id: p for p in papers}
+    existing_ids = {str(c.get("id")) for c in chunks if c.get("id")}
+    anchored: List[dict] = []
+    seen_page_keys: set[tuple[str, int]] = set()
+    anchor_rank = 0
+
+    for fg in extracted_figures:
+        pid = str(fg.get("paper_id") or "")
+        pno = int(fg.get("page_number") or 1)
+        if not pid or (pid, pno) in seen_page_keys:
+            continue
+        seen_page_keys.add((pid, pno))
+        anchor_score = round(10.0 - anchor_rank * 0.1, 3)
+        anchor_rank += 1
+
+        figs_on_page = [
+            f for f in extracted_figures
+            if str(f.get("paper_id") or "") == pid and int(f.get("page_number") or 1) == pno
+        ]
+        page_fig_labels = [str(f.get("figure_label") or "") for f in figs_on_page if f.get("figure_label")]
+
+        # 1) Reuse or promote a DB DocumentChunk on the exact figure page
+        db_page_chunks = (
+            db.query(DocumentChunk)
+            .filter(DocumentChunk.paper_id == pid, DocumentChunk.page_number == pno)
+            .order_by(DocumentChunk.chunk_index.asc())
+            .all()
+        )
+        matched_db_chunk = None
+        if db_page_chunks:
+            for dc in db_page_chunks:
+                txt_low = (dc.content or "").lower()
+                if any(lbl.lower() in txt_low for lbl in page_fig_labels):
+                    matched_db_chunk = dc
+                    break
+            if matched_db_chunk is None:
+                matched_db_chunk = db_page_chunks[0]
+
+        paper_obj = paper_map.get(pid)
+        if matched_db_chunk is not None:
+            c_idx = int(matched_db_chunk.chunk_index or 0)
+            meta = dict(matched_db_chunk.chunk_metadata or {})
+            fig_note_lines = [
+                f"{f.get('figure_label')} (Page {pno}, {f.get('location_label') or 'On Page'}): {f.get('caption') or ''}"
+                for f in figs_on_page
+            ]
+            enriched_content = (matched_db_chunk.content or "").strip()
+            if fig_note_lines:
+                enriched_content = "\n".join(fig_note_lines) + "\n\n" + enriched_content
+            anchored.append({
+                "id": str(matched_db_chunk.id),
+                "paper_id": pid,
+                "parent_id": str(matched_db_chunk.parent_id) if matched_db_chunk.parent_id else None,
+                "version_id": str(matched_db_chunk.version_id) if matched_db_chunk.version_id else meta.get("version_id"),
+                "version_number": meta.get("version_number") or 1,
+                "version_label": meta.get("version_label") or "v1",
+                "publication_status": meta.get("publication_status"),
+                "content": enriched_content,
+                "section_name": matched_db_chunk.section_name or fg.get("section_name") or "Methodology",
+                "original_section": meta.get("original_section") or fg.get("section_name"),
+                "bbox": fg.get("bbox") or meta.get("bbox"),
+                "location_label": fg.get("location_label") or bbox_to_location_label(meta.get("bbox")),
+                "figure_labels": page_fig_labels,
+                "page_number": pno,
+                "chunk_index": c_idx,
+                "paragraph_number": c_idx + 1,
+                "chunk_metadata": meta,
+                "rerank_score": anchor_score,
+                "final_score": anchor_score,
+                "score": anchor_score,
+                "paper": {
+                    "id": pid,
+                    "title": (paper_obj.title if paper_obj else fg.get("paper_title")) or "Indexed Paper",
+                    "doi": paper_obj.doi if paper_obj else None,
+                    "year": paper_obj.year if paper_obj else None,
+                },
+            })
+            existing_ids.add(str(matched_db_chunk.id))
+        else:
+            # 2) Clean figure-grounded synthetic entry backed by real extracted figure caption
+            caption_block = "\n".join(
+                f"{f.get('figure_label')} (Page {pno}"
+                + (f", {f.get('section_name')}" if f.get("section_name") else "")
+                + (f", {f.get('location_label')}" if f.get("location_label") else "")
+                + f"): {f.get('caption') or ''}"
+                for f in figs_on_page
+            )
+            anchored.append({
+                "id": f"fig-{pid}-p{pno}",
+                "paper_id": pid,
+                "content": caption_block,
+                "section_name": fg.get("section_name") or "Methodology",
+                "original_section": fg.get("section_name"),
+                "bbox": fg.get("bbox"),
+                "location_label": fg.get("location_label"),
+                "figure_labels": page_fig_labels,
+                "page_number": pno,
+                "chunk_index": 0,
+                "paragraph_number": 1,
+                "rerank_score": anchor_score,
+                "final_score": anchor_score,
+                "score": anchor_score,
+                "paper": {
+                    "id": pid,
+                    "title": (paper_obj.title if paper_obj else fg.get("paper_title")) or "Indexed Paper",
+                    "doi": paper_obj.doi if paper_obj else None,
+                    "year": paper_obj.year if paper_obj else None,
+                },
+            })
+
+    merged = list(anchored)
+    for ch in chunks:
+        cid = str(ch.get("id") or "")
+        if cid and cid in existing_ids and any(str(a.get("id")) == cid for a in anchored):
+            continue
+        merged.append(ch)
+    return merged
+
+
+def _enrich_chunks_with_locations_and_figures(
+    db: Session,
+    chunks: List[dict],
+    extracted_figures: Optional[List[dict]] = None,
+) -> List[dict]:
+    """Attach DB chunk_metadata (original_section, bbox -> location_label) and exact-page figure_labels."""
+    if not chunks:
+        return chunks
+
+    missing_meta_ids = [
+        str(c["id"])
+        for c in chunks
+        if c.get("id")
+        and not str(c["id"]).startswith("fig-")
+        and not (c.get("bbox") or (c.get("chunk_metadata") or {}).get("bbox"))
+    ]
+    meta_by_id = {}
+    if missing_meta_ids:
+        rows = (
+            db.query(DocumentChunk.id, DocumentChunk.chunk_metadata)
+            .filter(DocumentChunk.id.in_(missing_meta_ids))
+            .all()
+        )
+        meta_by_id = {str(cid): (cmeta or {}) for cid, cmeta in rows}
+
+    # Gather figure labels keyed by (paper_id, page_number) from extracted_figures + PaperFigure table
+    figs_by_page: dict[tuple[str, int], list[dict]] = {}
+    for fg in (extracted_figures or []):
+        pid = str(fg.get("paper_id") or "")
+        pno = int(fg.get("page_number") or 0)
+        if pid and pno:
+            figs_by_page.setdefault((pid, pno), []).append(fg)
+
+    paper_ids_needed = list({str(c.get("paper_id")) for c in chunks if c.get("paper_id")})
+    if paper_ids_needed:
+        db_figs = (
+            db.query(PaperFigure)
+            .filter(PaperFigure.paper_id.in_(paper_ids_needed))
+            .order_by(PaperFigure.page_number.asc())
+            .all()
+        )
+        for df in db_figs:
+            key = (str(df.paper_id), int(df.page_number))
+            existing_labels = {x.get("figure_label") for x in figs_by_page.get(key, [])}
+            if df.figure_label not in existing_labels:
+                figs_by_page.setdefault(key, []).append({
+                    "figure_label": df.figure_label,
+                    "location_label": df.location_label,
+                    "section_name": df.section_name,
+                    "bbox": df.bbox,
+                })
+
+    enriched: List[dict] = []
+    for ch in chunks:
+        c_copy = dict(ch)
+        cid = str(c_copy.get("id") or "")
+        meta = dict(c_copy.get("chunk_metadata") or meta_by_id.get(cid) or {})
+        if meta and not c_copy.get("chunk_metadata"):
+            c_copy["chunk_metadata"] = meta
+
+        if not c_copy.get("original_section") and meta.get("original_section"):
+            c_copy["original_section"] = meta.get("original_section")
+        if not c_copy.get("bbox") and meta.get("bbox"):
+            c_copy["bbox"] = meta.get("bbox")
+        if not c_copy.get("location_label"):
+            c_copy["location_label"] = meta.get("location_label") or bbox_to_location_label(c_copy.get("bbox"))
+
+        pid = str(c_copy.get("paper_id") or "")
+        pno = int(c_copy.get("page_number") or 0)
+        page_figs = figs_by_page.get((pid, pno), [])
+        if page_figs and not c_copy.get("figure_labels"):
+            c_copy["figure_labels"] = [f["figure_label"] for f in page_figs if f.get("figure_label")]
+            if not c_copy.get("location_label") and page_figs[0].get("location_label"):
+                c_copy["location_label"] = page_figs[0]["location_label"]
+            if not c_copy.get("original_section") and page_figs[0].get("section_name"):
+                c_copy["original_section"] = page_figs[0]["section_name"]
+
+        enriched.append(c_copy)
+    return enriched
 
 
 def _quick_workspace_reply(db: Session, project: Project, message: str) -> Optional[str]:
@@ -556,6 +772,7 @@ async def chat_with_collection(
             papers=target_papers,
             query=chat_in.message,
             max_total_figures=6,
+            db=db,
         )
     figures_context_block = _format_figures_context_block(extracted_figures)
 
@@ -622,6 +839,19 @@ async def chat_with_collection(
         p.title
         for p in db.query(Paper).filter(Paper.project_id == project.id).order_by(Paper.created_at.desc()).all()
     ]
+
+    if wants_graphs and extracted_figures:
+        chunks = _prioritize_figure_page_chunks(
+            db=db,
+            chunks=chunks,
+            extracted_figures=extracted_figures,
+            papers=target_papers,
+        )
+        chunks = _enrich_chunks_with_locations_and_figures(
+            db=db,
+            chunks=chunks,
+            extracted_figures=extracted_figures,
+        )
 
     if not chunks:
         if wants_graphs and extracted_figures:
@@ -698,9 +928,14 @@ async def chat_with_collection(
     trace.end_stage("evidence_analysis")
 
     trace.start_stage("context_compression")
+    enriched_evidence_chunks = _enrich_chunks_with_locations_and_figures(
+        db=db,
+        chunks=evidence_bundle["chunks"],
+        extracted_figures=extracted_figures,
+    )
     prepared_ctx = context_compressor.prepare_context(
         query=chat_in.message,
-        chunks=evidence_bundle["chunks"],
+        chunks=enriched_evidence_chunks,
         evidence_bundle=evidence_bundle,
         provider=effective_provider,
         workspace_catalog=workspace_catalog_block,
@@ -1078,6 +1313,7 @@ def get_project_chat_history(
                 "role": m.role,
                 "content": m.content,
                 "citations": m.citations or [],
+                "figures": getattr(m, "figures", None) or [],
                 "created_at": m.created_at.isoformat() if m.created_at else None,
             }
             for m in msgs

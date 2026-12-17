@@ -10,6 +10,10 @@ class CitationItem(BaseModel):
     page_number: Optional[int] = None
     paragraph_number: Optional[int] = None
     section_name: Optional[str] = None
+    original_section: Optional[str] = None
+    location_label: Optional[str] = None
+    bbox: Optional[List[float]] = None
+    figure_labels: List[str] = []
     excerpt: str
     version_id: Optional[str] = None
     version_number: Optional[int] = None
@@ -23,6 +27,9 @@ class FigureItem(BaseModel):
     page_number: int
     figure_number: Optional[str] = None
     figure_label: str
+    section_name: Optional[str] = None
+    location_label: Optional[str] = None
+    bbox: Optional[List[float]] = None
     caption: str
     image_data_url: Optional[str] = None
     width: Optional[int] = None

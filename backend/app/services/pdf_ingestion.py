@@ -5,7 +5,7 @@ import re
 from typing import List, Dict, Any, Tuple, Optional
 from sqlalchemy.orm import Session
 from app.core.config import settings
-from app.models.paper import Paper, PaperSection
+from app.models.paper import Paper, PaperSection, PaperFigure
 from app.models.chunk import DocumentChunk
 from app.rag.embeddings import embedding_service
 from app.rag.section_detector import section_detector
@@ -233,7 +233,8 @@ class PDFIngestionService:
             sections_map = parsed["sections_map"]
             section_bounds = parsed.get("section_bounds", {})
 
-            # Remove prior chunks/sections cleanly if re-indexing
+            # Remove prior chunks/sections/figures cleanly if re-indexing
+            db.query(PaperFigure).filter(PaperFigure.paper_id == paper.id).delete()
             db.query(PaperSection).filter(PaperSection.paper_id == paper.id).delete()
             db.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).delete()
 
@@ -305,6 +306,30 @@ class PDFIngestionService:
                 if hasattr(chunk_obj, "embedding_vec") and emb:
                     chunk_obj.embedding_vec = emb
                 db.add(chunk_obj)
+
+            # Extract real PDF figures/graphs and persist to DB so cloud ephemeral disks don't lose them
+            if ftype == "pdf":
+                try:
+                    from app.services.figure_extractor import figure_extractor
+
+                    sec_segs_by_page: Dict[int, List[Dict[str, Any]]] = {
+                        int(p_info["page_number"]): list(p_info.get("segments") or [])
+                        for p_info in pages_data
+                        if p_info.get("page_number")
+                    }
+                    extracted_figs = figure_extractor.extract_figures_from_bytes(
+                        pdf_bytes=file_bytes,
+                        paper_id=paper.id,
+                        paper_title=paper.title,
+                        query=None,
+                        max_figures=16,
+                        render_images=True,
+                        section_segments_by_page=sec_segs_by_page,
+                    )
+                    if extracted_figs:
+                        figure_extractor.save_figures_to_db(db, paper, extracted_figs)
+                except Exception as fig_err:
+                    print(f"Figure persistence note for paper {paper.id}: {fig_err}")
 
             # Extract basic section snippets without fabricating absent fields
             paper.extracted_findings = self._extract_findings_fallback(sections_map)

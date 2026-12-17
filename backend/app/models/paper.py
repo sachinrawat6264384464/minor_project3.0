@@ -51,6 +51,7 @@ class Paper(Base):
     sections = relationship("PaperSection", back_populates="paper", cascade="all, delete-orphan")
     chunks = relationship("DocumentChunk", back_populates="paper", cascade="all, delete-orphan")
     analyses = relationship("PaperAnalysis", back_populates="paper", cascade="all, delete-orphan")
+    figures = relationship("PaperFigure", back_populates="paper", cascade="all, delete-orphan")
     versions = relationship(
         "PaperVersion",
         back_populates="paper",
@@ -95,3 +96,26 @@ class PaperAnalysis(Base):
     )
 
     paper = relationship("Paper", back_populates="analyses")
+
+
+class PaperFigure(Base):
+    __tablename__ = "paper_figures"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    paper_id = Column(String, ForeignKey("papers.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(String, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    page_number = Column(Integer, nullable=False, default=1)
+    figure_number = Column(String, nullable=True)
+    figure_label = Column(String, nullable=False)
+    section_name = Column(String, nullable=True)
+    location_label = Column(String, nullable=True)
+    bbox = Column(JSON, nullable=True)
+    caption = Column(Text, nullable=False)
+    image_data_url = Column(Text, nullable=True)
+    width = Column(Integer, nullable=True)
+    height = Column(Integer, nullable=True)
+
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    paper = relationship("Paper", back_populates="figures")

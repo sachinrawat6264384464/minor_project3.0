@@ -437,7 +437,7 @@ class QueryPlanner:
     ]
 
     TARGET_SECTION_RULES: List[tuple] = [
-        (["Methodology", "Problem Statement"], (
+        (["Methodology"], (
             r"\b(?:metholod\w*|methodlog\w*|methdolog\w*|methodology|methods?|proposed\s+(?:method|approach|framework|system|model)|"
             r"architecture|pipeline|framework|indexing\s+pipeline|retrieval\s+strategy|how\s+does\s+.+\s+work|kaise\s+kaam|tarika|tareeka)\b"
         )),

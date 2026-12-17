@@ -934,6 +934,16 @@ export default function ResearchChatPage() {
                                   <span className="px-2 py-0.5 rounded bg-royal-100 text-royal-800 font-bold">
                                     Page {fig.page_number}
                                   </span>
+                                  {fig.location_label && (
+                                    <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                                      {fig.location_label}
+                                    </span>
+                                  )}
+                                  {fig.section_name && (
+                                    <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-semibold truncate max-w-[180px]">
+                                      {fig.section_name}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-xs font-bold text-slate-900 truncate">
                                   {fig.paper_title}
@@ -960,13 +970,18 @@ export default function ResearchChatPage() {
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {msg.citations.map((c, idx) => (
+                          {msg.citations.map((c, idx) => {
+                            const isSelected =
+                              selectedCitation?.paper_id === c.paper_id &&
+                              selectedCitation?.page_number === c.page_number &&
+                              selectedCitation?.paragraph_number === c.paragraph_number;
+                            return (
                             <button
                               key={idx}
                               type="button"
                               onClick={() => setSelectedCitation(c)}
                               className={`p-2.5 rounded-xl border text-left transition ${
-                                selectedCitation?.title === c.title
+                                isSelected
                                   ? "bg-royal-50 border-royal-500 shadow-xs ring-1 ring-royal-400"
                                   : "bg-slate-50/80 border-slate-200 hover:bg-slate-100/80"
                               }`}
@@ -993,11 +1008,27 @@ export default function ResearchChatPage() {
                                       Para #{c.paragraph_number}
                                     </span>
                                   )}
-                                  <span className="truncate">{c.section_name}</span>
+                                  {c.location_label && (
+                                    <span className="font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                      {c.location_label}
+                                    </span>
+                                  )}
+                                  {c.figure_labels && c.figure_labels.length > 0 && c.figure_labels.map((fl) => (
+                                    <span
+                                      key={fl}
+                                      className="font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded"
+                                    >
+                                      {fl}
+                                    </span>
+                                  ))}
+                                  <span className="truncate font-medium text-slate-600">
+                                    {c.original_section || c.section_name}
+                                  </span>
                                 </div>
                               </div>
                             </button>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -1213,13 +1244,52 @@ export default function ResearchChatPage() {
                     </div>
                     <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                        Section
+                        Section &amp; Subsection
                       </span>
-                      <span className="font-bold text-slate-800 text-xs truncate block">
-                        {selectedCitation.section_name}
+                      <span className="font-bold text-slate-800 text-xs block">
+                        {selectedCitation.original_section || selectedCitation.section_name || "General Text"}
                       </span>
+                      {selectedCitation.original_section &&
+                        selectedCitation.section_name &&
+                        selectedCitation.original_section.toLowerCase() !== selectedCitation.section_name.toLowerCase() && (
+                          <span className="text-[10px] text-slate-500 block mt-0.5">
+                            Group: {selectedCitation.section_name}
+                          </span>
+                        )}
                     </div>
                   </div>
+
+                  {(selectedCitation.location_label || (selectedCitation.figure_labels && selectedCitation.figure_labels.length > 0)) && (
+                    <div className="grid grid-cols-1 gap-2">
+                      {selectedCitation.location_label && (
+                        <div className="p-2.5 bg-amber-50/70 rounded-xl border border-amber-200 flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider">
+                            Page Location
+                          </span>
+                          <span className="text-xs font-bold text-amber-800">
+                            {selectedCitation.location_label}
+                          </span>
+                        </div>
+                      )}
+                      {selectedCitation.figure_labels && selectedCitation.figure_labels.length > 0 && (
+                        <div className="p-2.5 bg-indigo-50/70 rounded-xl border border-indigo-200 space-y-1.5">
+                          <span className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider block">
+                            Figures on This Page
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {selectedCitation.figure_labels.map((fl) => (
+                              <span
+                                key={fl}
+                                className="px-2 py-0.5 rounded bg-white border border-indigo-200 text-[11px] font-bold text-indigo-700"
+                              >
+                                {fl}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="pt-2">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
@@ -1257,13 +1327,23 @@ export default function ResearchChatPage() {
           >
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="px-2 py-0.5 rounded bg-royal-600 text-white font-bold">
                     {selectedFigure.figure_label}
                   </span>
                   <span className="px-2 py-0.5 rounded bg-royal-100 text-royal-800 font-bold">
                     Page {selectedFigure.page_number}
                   </span>
+                  {selectedFigure.location_label && (
+                    <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                      {selectedFigure.location_label}
+                    </span>
+                  )}
+                  {selectedFigure.section_name && (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                      {selectedFigure.section_name}
+                    </span>
+                  )}
                 </div>
                 <h3 className="text-sm font-bold text-slate-900 truncate mt-1">
                   {selectedFigure.paper_title}

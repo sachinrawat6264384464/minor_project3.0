@@ -214,6 +214,19 @@ class ContextCompressor:
             elif chunk.get("parent_section_content") and stance in ("methodology", "limitation"):
                 parent_note = f"\n[Section Context]: {str(chunk['parent_section_content'])[:260]}"
 
+            meta = chunk.get("chunk_metadata") or {}
+            orig_section = chunk.get("original_section") or meta.get("original_section")
+            loc_label = chunk.get("location_label") or meta.get("location_label")
+            fig_labels = list(chunk.get("figure_labels") or meta.get("figure_labels") or [])
+
+            section_display = (
+                f"{section} ({orig_section})"
+                if orig_section and orig_section.lower() != section.lower()
+                else section
+            )
+            loc_suffix = f" | Location: {loc_label}" if loc_label else ""
+            fig_suffix = f" | Figures: {', '.join(fig_labels)}" if fig_labels else ""
+
             version_suffix = ""
             if v_id or v_label:
                 ver_text = v_label or "v1"
@@ -221,7 +234,8 @@ class ContextCompressor:
 
             header = (
                 f"[Source {source_num} | Paper: {p_title} | Page {page_num} | "
-                f"Section: {section} | Paragraph #{para_num} | Type: {stance}{version_suffix}]"
+                f"Section: {section_display} | Paragraph #{para_num}{loc_suffix}{fig_suffix} | "
+                f"Type: {stance}{version_suffix}]"
             )
             block = f"{header}\n{compressed_body}{parent_note}"
             blk_tokens = _estimate_tokens(block)

@@ -28,3 +28,45 @@ def run_conversations_migration() -> None:
             msg_cols = _get_columns(conn, "messages", is_sqlite)
             if "figures" not in msg_cols:
                 conn.execute(text("ALTER TABLE messages ADD COLUMN figures JSON"))
+
+        if not _table_exists(conn, "paper_figures", is_sqlite):
+            if is_sqlite:
+                conn.execute(text("""
+                    CREATE TABLE IF NOT EXISTS paper_figures (
+                        id VARCHAR PRIMARY KEY,
+                        paper_id VARCHAR NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
+                        project_id VARCHAR NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                        page_number INTEGER NOT NULL DEFAULT 1,
+                        figure_number VARCHAR,
+                        figure_label VARCHAR NOT NULL,
+                        section_name VARCHAR,
+                        location_label VARCHAR,
+                        bbox JSON,
+                        caption TEXT NOT NULL,
+                        image_data_url TEXT,
+                        width INTEGER,
+                        height INTEGER,
+                        created_at DATETIME
+                    )
+                """))
+            else:
+                conn.execute(text("""
+                    CREATE TABLE IF NOT EXISTS paper_figures (
+                        id VARCHAR PRIMARY KEY,
+                        paper_id VARCHAR NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
+                        project_id VARCHAR NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                        page_number INTEGER NOT NULL DEFAULT 1,
+                        figure_number VARCHAR,
+                        figure_label VARCHAR NOT NULL,
+                        section_name VARCHAR,
+                        location_label VARCHAR,
+                        bbox JSONB,
+                        caption TEXT NOT NULL,
+                        image_data_url TEXT,
+                        width INTEGER,
+                        height INTEGER,
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                """))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_paper_figures_paper_page ON paper_figures (paper_id, page_number)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_paper_figures_project ON paper_figures (project_id)"))

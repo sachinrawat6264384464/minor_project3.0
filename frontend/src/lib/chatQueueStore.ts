@@ -65,21 +65,32 @@ function getChatCacheKey(projectId: string): string {
 
 function persistProjectChat(projectId: string, state: ProjectChatState) {
   if (typeof window === "undefined" || !projectId) return;
+  const payload = {
+    conversationId: state.conversationId,
+    conversationTitle: state.conversationTitle,
+    isPinned: state.isPinned,
+    isArchived: state.isArchived,
+    isLocked: state.isLocked,
+    messages: state.messages,
+    queue: state.queue,
+  };
   try {
-    sessionStorage.setItem(
-      getChatCacheKey(projectId),
-      JSON.stringify({
-        conversationId: state.conversationId,
-        conversationTitle: state.conversationTitle,
-        isPinned: state.isPinned,
-        isArchived: state.isArchived,
-        isLocked: state.isLocked,
-        messages: state.messages,
-        queue: state.queue,
-      })
-    );
+    sessionStorage.setItem(getChatCacheKey(projectId), JSON.stringify(payload));
   } catch {
-    // ignore storage quota errors
+    // Retry without heavy base64 figure blobs if sessionStorage quota is tight;
+    // DB history endpoint still returns full figures on hard reload.
+    try {
+      const compactMessages = state.messages.map((m) => ({
+        ...m,
+        figures: (m.figures || []).map((fg) => ({ ...fg, image_data_url: null })),
+      }));
+      sessionStorage.setItem(
+        getChatCacheKey(projectId),
+        JSON.stringify({ ...payload, messages: compactMessages })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
   }
 }
 

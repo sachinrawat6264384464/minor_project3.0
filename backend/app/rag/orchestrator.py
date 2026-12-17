@@ -124,12 +124,14 @@ class RAGOrchestrator:
                 limit=max(4, top_k),
             )
             if sec_candidates:
-                seen_cids = {str(c.get("id")) for c in candidates if c.get("id")}
+                by_cid = {str(c.get("id")): c for c in candidates if c.get("id")}
                 for sc in sec_candidates:
                     scid = str(sc.get("id"))
-                    if scid not in seen_cids:
+                    if scid not in by_cid:
                         candidates.append(sc)
-                        seen_cids.add(scid)
+                        by_cid[scid] = sc
+                    elif sc.get("main_body_method_boost"):
+                        by_cid[scid]["main_body_method_boost"] = True
 
         if use_reranker and candidates:
             final_chunks = reranker.rerank(
@@ -178,29 +180,48 @@ class RAGOrchestrator:
         )
 
         # Legacy fallback: if PDF was ingested before SectionDetector upgrade and "Methodology"
-        # is absent, scan early main-body pages (2..9) for pipeline/architecture/proposed cues.
-        if not matched and "Methodology" in target_sections:
+        # is absent, scan early main-body pages (2..10) for genuine methodology/architecture chunks.
+        if "Methodology" in target_sections and len(matched) < limit:
+            existing_ids = {c.id for c in matched}
             early_rows = (
                 q.filter(DocumentChunk.page_number >= 2, DocumentChunk.page_number <= 10)
                 .order_by(DocumentChunk.page_number.asc(), DocumentChunk.chunk_index.asc())
-                .limit(40)
+                .limit(50)
                 .all()
             )
             scored_early = []
             for c in early_rows:
+                if c.id in existing_ids:
+                    continue
+                sec_low = (c.section_name or "").lower()
+                if sec_low in ("related work", "references", "conclusion", "limitations"):
+                    continue
                 txt = (c.content or "").lower()
-                hits = sum(
+                # Prefer actual architecture / pipeline / proposed method sections over experimental setup/results
+                strong_method_hits = sum(
                     1
                     for kw in (
-                        "pipeline", "architecture", "framework", "indexing",
-                        "retrieval", "proposed", "approach", "graph structure", "method",
+                        "indexing pipeline", "hybrid retrieval", "graph structure",
+                        "proposed method", "proposed approach", "proposed framework",
+                        "methodology", "we present", "we propose", "five steps",
+                        "consists of three", "retrieval strategy", "generation component",
                     )
                     if kw in txt
                 )
-                if hits >= 2:
-                    scored_early.append((hits, c))
+                general_hits = sum(
+                    1
+                    for kw in ("pipeline", "architecture", "framework", "indexing", "retrieval")
+                    if kw in txt
+                )
+                if sec_low in ("experimental setup", "results") and strong_method_hits == 0:
+                    continue
+                score = strong_method_hits * 3 + general_hits
+                if (c.page_number or 1) in (3, 4, 5, 6):
+                    score += 1
+                if strong_method_hits >= 1 or general_hits >= 3:
+                    scored_early.append((score, c))
             scored_early.sort(key=lambda item: (-item[0], item[1].page_number or 1, item[1].chunk_index or 0))
-            matched = [item[1] for item in scored_early[:limit]]
+            matched.extend(item[1] for item in scored_early[: max(1, limit - len(matched))])
 
         if not matched:
             return []
@@ -214,6 +235,15 @@ class RAGOrchestrator:
             paper = paper_map.get(c.paper_id)
             c_meta = c.chunk_metadata or {}
             c_idx = c.chunk_index if c.chunk_index is not None else 0
+            sec_low = (c.section_name or "").strip().lower()
+            is_true_method = (
+                sec_low in {s.strip().lower() for s in target_sections}
+                or (
+                    "Methodology" in target_sections
+                    and (c.page_number or 1) <= 8
+                    and sec_low not in ("experimental setup", "results", "conclusion", "references", "related work")
+                )
+            )
             results.append({
                 "id": str(c.id),
                 "paper_id": str(c.paper_id),
@@ -228,8 +258,9 @@ class RAGOrchestrator:
                 "page_number": c.page_number or 1,
                 "chunk_index": c_idx,
                 "paragraph_number": c_idx + 1,
-                "dense_score": 0.62,
-                "rrf_score": 0.02,
+                "dense_score": 0.72,
+                "rrf_score": 0.03,
+                "main_body_method_boost": is_true_method,
                 "paper": {
                     "id": paper.id if paper else c.paper_id,
                     "title": paper.title if paper else "Indexed Paper",

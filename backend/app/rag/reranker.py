@@ -60,15 +60,17 @@ class CrossEncoderReranker:
         if target_sections:
             norm_targets = {s.strip().lower() for s in target_sections if s}
             if sec_name in norm_targets:
-                section_bonus += 0.22
+                section_bonus += 0.35
+            if chunk.get("main_body_method_boost") and page_num <= 10:
+                section_bonus += 0.30
             if "methodology" in norm_targets:
                 if any(k in orig_sec for k in ("pipeline", "retrieval", "graph structure", "architecture", "framework", "approach", "method")):
-                    section_bonus += 0.16
-                elif any(k in content_lower[:260] for k in ("pipeline", "architecture", "framework", "we propose", "indexing", "hierarchical graph")):
-                    section_bonus += 0.10
-                wants_appendix = bool(re.search(r"\b(?:appendix|token|tokens|prompt|prompts|endpoint|endpoints|hyperparameter|table\s+1\d)\b", q_lower))
+                    section_bonus += 0.25
+                elif any(k in content_lower[:320] for k in ("pipeline", "architecture", "framework", "we propose", "indexing", "hierarchical graph")):
+                    section_bonus += 0.18
+                wants_appendix = bool(re.search(r"\b(?:appendix|token|tokens|prompt|prompts|endpoint|endpoints|hyperparameter|table\s+1\d|annotator|gold)\b", q_lower))
                 if not wants_appendix and page_num > 12 and sec_name in ("experimental setup", "unknown", "dataset", "references"):
-                    section_bonus -= 0.14
+                    section_bonus -= 0.35
 
         return round(0.45 * overlap + phrase_bonus + section_bonus + 0.30 * max(0.0, dense) + 0.15 * sparse + 0.10 * rrf, 6)
 
@@ -86,12 +88,16 @@ class CrossEncoderReranker:
 
         candidates = chunks[:rerank_top_n] if (rerank_top_n and rerank_top_n > 0) else chunks
         norm_targets = {s.strip().lower() for s in (target_sections or []) if s}
-        wants_appendix = bool(re.search(r"\b(?:appendix|token|tokens|prompt|prompts|endpoint|endpoints|hyperparameter|table\s+1\d)\b", (query or "").lower()))
+        wants_appendix = bool(re.search(r"\b(?:appendix|token|tokens|prompt|prompts|endpoint|endpoints|hyperparameter|table\s+1\d|annotator|gold)\b", (query or "").lower()))
 
         model = self._get_model()
         if model:
             try:
-                pairs = [[query, str(c.get("content", ""))[:600]] for c in candidates]
+                # For CrossEncoder, translate Hinglish/noisy methodology phrasing into clean natural English
+                rerank_query = query
+                if "Methodology" in (target_sections or []):
+                    rerank_query = f"What is the proposed methodology, framework, architecture, and pipeline? {query}"
+                pairs = [[rerank_query, str(c.get("content", ""))[:600]] for c in candidates]
                 scores = model.predict(pairs, batch_size=16)
 
                 reranked = []
@@ -102,9 +108,14 @@ class CrossEncoderReranker:
                         sec = (c.get("section_name") or "").strip().lower()
                         pg = int(c.get("page_number") or 1)
                         if sec in norm_targets:
-                            adj += 0.35
-                        if "methodology" in norm_targets and not wants_appendix and pg > 12 and sec in ("experimental setup", "unknown", "dataset"):
-                            adj -= 0.25
+                            adj += 1.6
+                        if c.get("main_body_method_boost") and pg <= 10:
+                            adj += 1.5
+                        if "methodology" in norm_targets and not wants_appendix:
+                            if pg > 10 and sec in ("experimental setup", "unknown", "dataset", "references"):
+                                adj -= 2.0
+                            elif sec in ("experimental setup", "conclusion", "related work", "references"):
+                                adj -= 0.8
                     c["rerank_score"] = adj
                     c["reranker_mode"] = "cross_encoder"
                     reranked.append(c)

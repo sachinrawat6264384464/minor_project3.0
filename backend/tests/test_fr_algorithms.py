@@ -840,7 +840,7 @@ def test_versionrag_methodology_section_and_real_pdf_figure_extraction(api_clien
     assert retrieved[0]["page_number"] == 4
     assert retrieved[0]["section_name"] == "Methodology"
 
-    # 3. Direct /papers/{id}/figures endpoint + Chat graph extraction
+    # 3. Direct /papers/{id}/figures endpoint + DB persistence + Chat graph extraction
     headers = {"Authorization": f"Bearer {create_access_token(user.id)}"}
     fig_resp = api_client.get(f"/api/v1/papers/{vrag_paper.id}/figures?q=Figure%202", headers=headers)
     assert fig_resp.status_code == 200
@@ -848,13 +848,29 @@ def test_versionrag_methodology_section_and_real_pdf_figure_extraction(api_clien
     assert fig_data["count"] >= 1
     assert fig_data["figures"][0]["figure_label"] == "Figure 2"
     assert fig_data["figures"][0]["page_number"] == 4
+    assert fig_data["figures"][0]["location_label"]
     assert fig_data["figures"][0]["image_data_url"].startswith("data:image/png;base64,")
+
+    # Verify figures are persisted into PaperFigure DB table and survive ephemeral disk loss
+    from app.models.paper import PaperFigure
+    db_figs = db_session.query(PaperFigure).filter(PaperFigure.paper_id == vrag_paper.id).all()
+    assert len(db_figs) >= 2
+    vrag_paper.local_file_path = "/tmp/nonexistent_ephemeral_wiped.pdf"
+    db_session.commit()
+
+    fig_cached_resp = api_client.get(f"/api/v1/papers/{vrag_paper.id}/figures?q=Figure%203", headers=headers)
+    assert fig_cached_resp.status_code == 200
+    fig_cached = fig_cached_resp.json()
+    assert fig_cached["count"] >= 1
+    assert fig_cached["figures"][0]["figure_label"] == "Figure 3"
+    assert fig_cached["figures"][0]["page_number"] == 5
+    assert fig_cached["figures"][0]["image_data_url"].startswith("data:image/png;base64,")
 
     chat_resp = api_client.post(
         "/api/v1/chat",
         json={
             "project_id": proj.id,
-            "message": "2510.08109v2 paper me koi graph hai kya? dikhao",
+            "message": "2510.08109v2 paper me koi graph hai kya? Figure 3 dikhao",
         },
         headers=headers,
     )
@@ -863,5 +879,22 @@ def test_versionrag_methodology_section_and_real_pdf_figure_extraction(api_clien
     assert len(chat_body.get("figures", [])) >= 1
     first_fig = chat_body["figures"][0]
     assert first_fig["paper_title"] == vrag_paper.title
-    assert first_fig["page_number"] >= 1
+    assert first_fig["page_number"] == 5
+    assert first_fig["figure_label"] == "Figure 3"
+    assert first_fig["location_label"]
     assert first_fig["image_data_url"].startswith("data:image/png;base64,")
+
+    # Citations should be anchored on true figure page (Page 5) and carry rich metadata
+    cits = chat_body.get("citations") or []
+    assert len(cits) >= 1
+    assert cits[0]["page_number"] == 5
+    assert "Figure 3" in (cits[0].get("figure_labels") or [])
+    assert cits[0].get("location_label")
+
+    # Chat history endpoint preserves visual figures across reloads
+    hist_resp = api_client.get(f"/api/v1/chat/project/{proj.id}/history", headers=headers)
+    assert hist_resp.status_code == 200
+    hist_msgs = hist_resp.json().get("messages") or []
+    assistant_hist = [m for m in hist_msgs if m.get("role") == "assistant"]
+    assert assistant_hist and len(assistant_hist[-1].get("figures") or []) >= 1
+    assert assistant_hist[-1]["figures"][0]["image_data_url"].startswith("data:image/png;base64,")

@@ -136,6 +136,10 @@ export interface Citation {
   page_number?: number;
   paragraph_number?: number;
   section_name?: string;
+  original_section?: string | null;
+  location_label?: string | null;
+  bbox?: number[] | null;
+  figure_labels?: string[];
   excerpt: string;
   version_id?: string | null;
   version_number?: number | null;
@@ -149,6 +153,9 @@ export interface FigureItem {
   page_number: number;
   figure_number?: string | null;
   figure_label: string;
+  section_name?: string | null;
+  location_label?: string | null;
+  bbox?: number[] | null;
   caption: string;
   image_data_url?: string | null;
   width?: number | null;

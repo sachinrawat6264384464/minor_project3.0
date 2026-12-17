@@ -7,7 +7,7 @@ import uuid
 from app.db.session import get_db
 from app.models.user import User
 from app.models.project import Project
-from app.models.paper import Paper, PaperSection, PaperAnalysis
+from app.models.paper import Paper, PaperSection, PaperAnalysis, PaperFigure
 from app.models.chunk import DocumentChunk
 from app.models.gap import GapEvidence
 from app.models.uploaded_file import UploadedFile
@@ -68,7 +68,7 @@ async def batch_process_papers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    from app.models.paper import Paper, PaperSection, PaperAnalysis
+    from app.models.paper import Paper, PaperSection, PaperAnalysis, PaperFigure
     from app.rag.embeddings import embedding_service
 
     project = verify_project_ownership(db, batch_in.project_id, current_user)
@@ -504,6 +504,7 @@ def delete_uploaded_file_permanently(
             deleted_chunks = db.query(DocumentChunk).filter(DocumentChunk.paper_id == linked_paper.id).delete(
                 synchronize_session=False
             )
+            db.query(PaperFigure).filter(PaperFigure.paper_id == linked_paper.id).delete(synchronize_session=False)
             db.query(PaperSection).filter(PaperSection.paper_id == linked_paper.id).delete(synchronize_session=False)
             db.query(PaperAnalysis).filter(PaperAnalysis.paper_id == linked_paper.id).delete(synchronize_session=False)
             db.delete(linked_paper)
@@ -735,6 +736,7 @@ def get_paper_figures(
         papers=[paper],
         query=q,
         max_total_figures=max(1, min(12, limit)),
+        db=db,
     )
     return {
         "paper_id": paper.id,
@@ -768,6 +770,7 @@ def delete_paper_permanently(
     db.flush()
     db.query(PaperVersion).filter(PaperVersion.paper_id == paper.id).delete(synchronize_session=False)
     deleted_chunks = db.query(DocumentChunk).filter(DocumentChunk.paper_id == paper.id).delete(synchronize_session=False)
+    db.query(PaperFigure).filter(PaperFigure.paper_id == paper.id).delete(synchronize_session=False)
     deleted_sections = db.query(PaperSection).filter(PaperSection.paper_id == paper.id).delete(synchronize_session=False)
     deleted_analyses = db.query(PaperAnalysis).filter(PaperAnalysis.paper_id == paper.id).delete(synchronize_session=False)
 

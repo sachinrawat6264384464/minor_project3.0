@@ -163,9 +163,14 @@ export default function LandingPage() {
           </div>
         </div>
 
-        <div className="max-w-6xl mx-auto pt-6 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm font-medium text-slate-400">
+        <div className="max-w-6xl mx-auto pt-6 border-t border-white/15 flex flex-col md:flex-row items-center justify-between gap-3 text-xs sm:text-sm font-medium text-slate-400 text-center md:text-left">
           <div>
             © 2026 ResearchLens.ai. All rights reserved.
+          </div>
+          <div className="text-slate-200 font-semibold">
+            Frontend &amp; Backend Developed by{" "}
+            <span className="text-white font-bold">Sachin Rawat</span> and{" "}
+            <span className="text-white font-bold">Ritik Motwani</span>
           </div>
           <div>
             Evidence-Grounded Academic Literature Platform

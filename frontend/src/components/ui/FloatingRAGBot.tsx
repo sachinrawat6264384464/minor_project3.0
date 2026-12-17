@@ -105,7 +105,7 @@ export default function FloatingRAGBot() {
     {
       id: "init-1",
       sender: "bot",
-      text: "Hello! I am your **Candidate Auth Concierge**.\n\n• Directly type your **Username and Password** in chat to log in (e.g. `username password`)\n• Or click below to create a new candidate account:",
+      text: "Hello! Welcome to **ResearchLens.ai**.\n\nChoose **Sign In** or **Create Account** below, or enter your **Email / Username and Password** directly (e.g. `email password`).",
       actionType: "login_prompt",
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }
@@ -145,10 +145,10 @@ export default function FloatingRAGBot() {
       setIsOpen(true);
       const mode = e.detail?.mode || "login";
       if (mode === "login") {
-        addBotMessage("**Sign In to ResearchLens.ai**\n\nPlease enter your registered **Username or Email Address**:");
+        addBotMessage("**Sign In to ResearchLens.ai**\n\nPlease enter your registered **Email Address or Username**:");
         setAuthStep("awaiting_login_id");
       } else if (mode === "register") {
-        addBotMessage("**Create Candidate Account**\n\nLet's get you set up! What is your **Email Address**?");
+        addBotMessage("**Create ResearchLens.ai Account**\n\nPlease enter your **Email Address** to get started:");
         setAuthStep("awaiting_reg_email");
       }
       setTimeout(() => {
@@ -459,14 +459,14 @@ export default function FloatingRAGBot() {
 
     // 3. User says "login" or wants to start login flow
     if (lower === "login" || lower === "sign in" || lower === "signin" || lower === "log in") {
-      addBotMessage("Please enter your registered **Username or Email Address**:");
+      addBotMessage("Please enter your registered **Email Address or Username**:");
       setAuthStep("awaiting_login_id");
       return;
     }
 
     // 4. User says "register" or "create account"
     if (lower === "register" || lower === "signup" || lower === "sign up" || lower === "create account" || lower === "account banana hai") {
-      addBotMessage("Excellent! Let's create your candidate account.\n\nFirst, enter your **Email Address**:");
+      addBotMessage("Let's create your account! Please enter your **Email Address**:");
       setAuthStep("awaiting_reg_email");
       return;
     }
@@ -475,6 +475,28 @@ export default function FloatingRAGBot() {
     if ((lower === "yes" || lower === "ha" || lower === "haan" || lower === "create" || lower.includes("account bana")) && authStep === "idle") {
       addBotMessage("Great! What is your **Email Address**?");
       setAuthStep("awaiting_reg_email");
+      return;
+    }
+
+    // 6. If user enters an email address directly while idle, verify it in DB immediately
+    if (authStep === "idle" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawText)) {
+      setLoading(true);
+      addBotMessage(`Checking database for \`${rawText}\`...`);
+      const check = await checkUserInDB(rawText);
+      setLoading(false);
+
+      if (!check.exists) {
+        addBotMessage(
+          `**No Account Found**\n\n\`${rawText}\` is not registered yet. Click below to create an account with this email, or sign in with another account:`,
+          "suggest_create",
+          rawText
+        );
+        return;
+      }
+
+      setPendingIdentifier(rawText);
+      addBotMessage(`Account found for **${check.full_name || rawText}**!\n\nPlease enter your **Password**:`);
+      setAuthStep("awaiting_login_pwd");
       return;
     }
 
@@ -568,10 +590,18 @@ export default function FloatingRAGBot() {
       return;
     }
 
-    // General Fallback
+    // General Fallback with clickable Sign In & Create Account buttons
     addBotMessage(
-      "I am your **Candidate Auth Concierge**.\n\nYou can:\n• Enter `login <email> <password>` directly\n• Type **'login'** to sign in\n• Type **'create account'** to register."
+      "Choose an option below to **Sign In** or **Create Account**, or type your `email password` directly.",
+      "login_prompt"
     );
+  };
+
+  // Start login flow directly from clickable button
+  const handleStartLoginClick = () => {
+    addBotMessage("Please enter your registered **Email Address or Username**:");
+    setAuthStep("awaiting_login_id");
+    setTimeout(() => inputRef.current?.focus(), 80);
   };
 
   // Start registration flow with a pre-suggested email/username
@@ -581,9 +611,10 @@ export default function FloatingRAGBot() {
       addBotMessage(`Creating account for \`${suggestedId}\`.\n\nPlease enter your **Full Name / Username**:`);
       setAuthStep("awaiting_reg_name");
     } else {
-      addBotMessage("Let's create your candidate account! What is your **Email Address**?");
+      addBotMessage("Let's create your account! Please enter your **Email Address**:");
       setAuthStep("awaiting_reg_email");
     }
+    setTimeout(() => inputRef.current?.focus(), 80);
   };
 
   const resetChat = () => {
@@ -595,7 +626,7 @@ export default function FloatingRAGBot() {
       {
         id: "reset-init",
         sender: "bot",
-        text: "Chat reset! How can I assist you?\n\n• Enter your **username and password** in chat to log in\n• Or click below to create a new candidate account:",
+        text: "Chat reset! Choose **Sign In** or **Create Account** below, or enter your **Email / Username and Password** directly:",
         actionType: "login_prompt",
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }
@@ -636,9 +667,9 @@ export default function FloatingRAGBot() {
           {/* Header */}
           <div className="p-4 bg-white border-b border-slate-200 flex items-center justify-between">
             <div>
-              <h3 className="font-extrabold text-xs uppercase text-black tracking-wide">Candidate Auth Concierge</h3>
-              <p className="text-[9px] uppercase text-slate-600 font-mono">
-                Secure Account Access
+              <h3 className="font-extrabold text-xs uppercase text-black tracking-wide">ResearchLens Auth Concierge</h3>
+              <p className="text-[10px] uppercase text-slate-600 font-mono">
+                Secure Workspace Access
               </p>
             </div>
 
@@ -690,16 +721,21 @@ export default function FloatingRAGBot() {
                   </p>
 
                   {/* Interactive Action Chips inside Bot Messages */}
-                  {m.actionType === "login_prompt" && authStep === "idle" && (
+                  {m.actionType === "login_prompt" && (
                     <div className="mt-3 pt-2.5 border-t border-slate-200 flex flex-wrap gap-2">
                       <button
-                        onClick={() => {
-                          addBotMessage("Let's create your candidate account! Enter your **Email Address**:");
-                          setAuthStep("awaiting_reg_email");
-                        }}
-                        className="px-4 py-2 rounded-xl bg-black text-white font-extrabold text-xs font-mono hover:bg-slate-800 transition shadow-sm"
+                        type="button"
+                        onClick={handleStartLoginClick}
+                        className="px-3.5 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-slate-800 transition shadow-sm cursor-pointer"
                       >
-                        Create Candidate Account
+                        Sign In
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStartRegisterWithSuggested()}
+                        className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs border border-slate-300 transition shadow-sm cursor-pointer"
+                      >
+                        Create Account
                       </button>
                     </div>
                   )}
@@ -807,15 +843,34 @@ export default function FloatingRAGBot() {
           </div>
 
           {/* Conversational Context Helper Bar */}
-          <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[10px] font-mono text-slate-700">
-            <span className="truncate max-w-[280px]">
-              {authStep === "awaiting_login_id" && "Step 1: Enter username or email"}
+          <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px] font-sans text-slate-700">
+            <span className="truncate">
+              {authStep === "awaiting_login_id" && "Step 1: Enter your email or username"}
               {authStep === "awaiting_login_pwd" && `Enter password for ${pendingIdentifier}`}
-              {authStep === "awaiting_reg_email" && "Step 1: Enter your email"}
-              {authStep === "awaiting_reg_name" && "Step 2: Enter full name"}
-              {authStep === "awaiting_reg_pwd" && "Step 3: Choose password"}
-              {authStep === "idle" && "Type credentials or 'login' / 'register'"}
+              {authStep === "awaiting_reg_email" && "Step 1: Enter your email address"}
+              {authStep === "awaiting_reg_name" && "Step 2: Enter your full name"}
+              {authStep === "awaiting_reg_pwd" && "Step 3: Choose a strong password"}
+              {authStep === "idle" && "Quick actions:"}
             </span>
+
+            {authStep === "idle" && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleStartLoginClick}
+                  className="px-2.5 py-1 rounded-lg bg-black hover:bg-slate-800 text-white text-[10px] font-bold transition cursor-pointer"
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartRegisterWithSuggested()}
+                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 text-[10px] font-bold transition cursor-pointer"
+                >
+                  Create Account
+                </button>
+              </div>
+            )}
 
             {(authStep === "awaiting_login_pwd" || authStep === "awaiting_reg_pwd") && (
               <button
@@ -899,9 +954,9 @@ export default function FloatingRAGBot() {
                   ? "Enter your full name / username..."
                   : authStep === "awaiting_reg_pwd"
                   ? "Set a password..."
-                  : "Type username & password, or 'login'..."
+                  : "Enter email, or 'email password'..."
               }
-              className="flex-1 min-w-0 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-base sm:text-xs outline-none text-black focus:border-black transition font-mono placeholder:text-slate-400 disabled:opacity-50"
+              className="flex-1 min-w-0 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm sm:text-xs outline-none text-black focus:border-black transition font-sans placeholder:text-slate-400 disabled:opacity-50"
             />
             {inputVal.trim() && !(maskPassword && (authStep === "awaiting_login_pwd" || authStep === "awaiting_reg_pwd")) && (
               <button
